@@ -11,5 +11,6 @@
     <Compile Include="../src/FrameSource.cs" />
     <Compile Include="../src/Geometry.cs" />
     <Compile Include="../src/BackKey.cs" />
+    <Compile Include="../src/Chime.cs" />
   </ItemGroup>
 </Project>

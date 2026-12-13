@@ -1,7 +1,7 @@
 'use strict';
 // Doorbell Popup: when Home Assistant says the doorbell rang, the camera's picture appears in a small window in a corner of
 // the TV for a while (80 s by default), over whatever is on screen, HDMI inputs included, and only while the picture is on.
-// Return on the remote closes it. Plain ES5: older TVs run Node 4.4.
+// Return on the remote closes it, and the TV plays a ding-dong when it appears. Plain ES5: older TVs run Node 4.4.
 //
 // The window is drawn by a small .NET program (overlay/ in the repository), run with the TV's own /usr/bin/dotnet the way
 // Vetro runs its launcher: an EFL notification window at the top level, like Vetro's volume bar. A Shard bundle holds text
@@ -42,6 +42,7 @@ var DEFAULTS = {
     intervalMs: 250,
     onlyWhenOn: true,
     backCloses: true,
+    chimeVolume: 70,
     port: 0,
     token: ''
 };
@@ -83,6 +84,7 @@ function settings(src, strict) {
     num('nudgeX', -400, 400, true, 'Nudge: -400 to 400');
     num('nudgeY', -400, 400, true, 'Nudge: -400 to 400');
     num('intervalMs', 100, 5000, true, 'Picture interval: 100 to 5000 ms');
+    num('chimeVolume', 0, 100, true, 'Ding-dong volume: 0 (off) to 100');
     if (src.port != null) {
         var p = typeof src.port === 'string' ? Number(src.port || 0) : src.port;
         if (p === 0 || (isNum(p) && p === Math.floor(p) && p >= 1024 && p <= 65535 && p !== 8099)) out.port = p;
@@ -133,6 +135,7 @@ function overlayArgs(c, seconds) {
         '--margin', String(c.margin), '--nudge', c.nudgeX + ',' + c.nudgeY, '--fit', c.fit, '--interval', String(c.intervalMs)];
     if (c.screen !== '1920x1080') a.push('--screen', c.screen);
     if (!c.backCloses) a.push('--no-back');
+    a.push('--chime-volume', String(c.chimeVolume));
     return a;
 }
 

@@ -17,14 +17,14 @@
     {
       "id": "doorbell-pip",
       "name": "Doorbell Popup",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "matt8111",
-      "description": "When Home Assistant reports a doorbell ring, shows the camera in a corner of the TV for 80 s, only while the picture is on. Return closes it.",
+      "description": "On a doorbell ring from Home Assistant, shows the camera in a corner of the TV for 80 s with a ding-dong, only while the picture is on. Return closes it.",
       "permissions": [
         "exec"
       ],
-      "url": "dist/doorbell-pip-1.0.0.vplugin",
-      "sha256": "4995d08594762fbbcdcbaa2e676000c82548091f8dda332a1424aa63be4b0515"
+      "url": "dist/doorbell-pip-1.1.0.vplugin",
+      "sha256": "0db8e3727ce29cffd058ffc8f046e816ddabb41dc3179307625c7c745c28a5af"
     }
   ]
 }

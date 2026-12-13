@@ -65,7 +65,7 @@
       <tr><td>Last ring</td><td id="last">…</td></tr>
       <tr><td>Program</td><td id="prog">…</td></tr>
     </table>
-    <div class="mute" style="margin-top:8px">The test button ignores "only while the picture is on" and "paused", so you can try it at any time. Return on the remote closes the popup.</div>
+    <div class="mute" style="margin-top:8px">The test button ignores "only while the picture is on" and "paused", so you can try it at any time. It plays the ding-dong too. Return on the remote closes the popup.</div>
   </section>
 
   <section class="card">
@@ -102,6 +102,10 @@
       <div><label class="f" for="margin">Gap to the edges (px)</label><input type="number" id="margin" min="0" max="400"></div>
       <div><label class="f" for="nudgeX">Nudge → (px)</label><input type="number" id="nudgeX" min="-400" max="400"></div>
       <div><label class="f" for="nudgeY">Nudge ↓ (px)</label><input type="number" id="nudgeY" min="-400" max="400"></div>
+    </div>
+    <div class="row">
+      <div><label class="f" for="chimeVolume">Ding-dong volume (0 = off)</label><input type="number" id="chimeVolume" min="0" max="100" step="5"></div>
+      <div class="mute" style="padding-bottom:8px">Played by the TV when the popup appears, and again when someone rings while it is up. The TV's own volume applies too.</div>
     </div>
     <label class="f" for="screen">Screen layout</label>
     <select id="screen"><option value="1920x1080">1920 × 1080, as Vetro's launcher assumes (usual)</option><option value="reported">What the TV reports</option><option value="3840x2160">3840 × 2160</option></select>
@@ -154,7 +158,7 @@
   }
   function msg(id, text, cls) { var el = $(id); el.textContent = text || ''; el.className = 'msg ' + (cls || ''); }
 
-  var FIELDS = ['url', 'title', 'interval', 'seconds', 'inches', 'tvInches', 'corner', 'aspect', 'fit', 'margin', 'nudgeX', 'nudgeY', 'screen'];
+  var FIELDS = ['url', 'title', 'interval', 'seconds', 'inches', 'tvInches', 'corner', 'aspect', 'fit', 'margin', 'nudgeX', 'nudgeY', 'screen', 'chimeVolume'];
   var KEYS = { interval: 'intervalMs' };
   function key(f) { return KEYS[f] || f; }
 

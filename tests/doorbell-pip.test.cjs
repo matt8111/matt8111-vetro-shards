@@ -38,6 +38,9 @@ assert.strictEqual(I.settings({ aspect: '16:9' }, true).aspect, '16:9');
 assert.throws(() => I.settings({ seconds: 2 }, true), /5 to 900/);
 assert.strictEqual(I.settings({ seconds: 2 }, false).seconds, 80, 'lenient load keeps the default');
 assert.throws(() => I.settings({ title: 'x'.repeat(41) }, true), /40/);
+assert.strictEqual(I.settings({}, true).chimeVolume, 70);
+assert.strictEqual(I.settings({ chimeVolume: 0 }, true).chimeVolume, 0, '0 turns the ding-dong off');
+assert.throws(() => I.settings({ chimeVolume: 101 }, true), /0 \(off\) to 100/);
 console.log('ok  settings');
 
 const L = I.layout(I.settings({}, false));
@@ -173,6 +176,7 @@ function call(p, method, sub, body, headers) {
     assert.strictEqual(t.until, 1765600000 + 80, 'closes 80 s later');
     assert(t.launched.indexOf("'--url' 'http://192.168.1.10:1984/api/stream.mjpeg?src=doorbell'") >= 0);
     assert(t.launched.indexOf("'--title' 'Front door'") >= 0 && t.launched.indexOf('--no-back') < 0, 'Return closes it by default');
+    assert(t.launched.indexOf("'--chime-volume' '70'") >= 0, 'the ding-dong at its default volume');
     assert(t.launched.indexOf(dll) >= 0 && /systemd-run --unit=vetro-doorbell-\d+ --collect/.test(t.launched) && /setsid nohup/.test(t.launched));
     assert(/OLD=\$\(cat \/tmp\/vetro-doorbell\/until/.test(t.launched) && /> \/tmp\/vetro-doorbell\/starting/.test(t.launched));
     console.log('ok  picture on: started for 80 s with systemd-run (setsid nohup as the fallback)');
@@ -210,11 +214,12 @@ function call(p, method, sub, body, headers) {
     await call(t.p, 'POST', 'arm', { armed: true });
     console.log('ok  pause, and the test button');
 
-    await call(t.p, 'POST', 'settings', { backCloses: false, screen: '3840x2160' });
+    await call(t.p, 'POST', 'settings', { backCloses: false, screen: '3840x2160', chimeVolume: 0, inches: 24 });
     t.running = false; t.power = 1; t.now += 60000;
     await call(t.p, 'POST', 'ring', '', H);
     assert(t.launched.indexOf("'--no-back'") >= 0 && t.launched.indexOf("'--screen' '3840x2160'") >= 0);
-    await call(t.p, 'POST', 'settings', { backCloses: true, screen: '1920x1080' });
+    assert(t.launched.indexOf("'--chime-volume' '0'") >= 0 && t.launched.indexOf("'--inches' '24'") >= 0);
+    await call(t.p, 'POST', 'settings', { backCloses: true, screen: '1920x1080', chimeVolume: 70, inches: 8 });
     console.log('ok  settings reach the program');
 
     r = await call(t.p, 'GET', 'state');

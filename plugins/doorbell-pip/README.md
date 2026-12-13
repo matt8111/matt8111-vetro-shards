@@ -2,7 +2,8 @@
 
 When someone rings the doorbell, the doorbell camera's live picture appears in a corner of the TV. By default it sits in
 the top right, is 8 inches across, and stays for 80 seconds. It shows over whatever is on screen, including the HDMI
-inputs, and only while the TV picture is on. **Return** on the remote closes it.
+inputs, and only while the TV picture is on. The TV plays a ding-dong when it appears. **Return** on the remote closes
+it.
 
 Home Assistant tells the Shard about the ring. The Shard then starts a small program on the TV, which draws the window
 the same way Vetro draws its volume bar: an EFL window at the top notification level, which never takes the focus away
@@ -12,12 +13,12 @@ from the app underneath.
 
 **Now, before the doorbell arrives**
 
-1. Download [`dist/doorbell-pip-1.0.0.vplugin`](../../dist/doorbell-pip-1.0.0.vplugin) (choose **Download raw file**).
+1. Download [`dist/doorbell-pip-1.1.0.vplugin`](../../dist/doorbell-pip-1.1.0.vplugin) (choose **Download raw file**).
 2. In Vetro, open **Vetro Shards**, turn on **Developer mode**, choose **Install from a file** and pick the `.vplugin`.
    Then switch the Shard on.
 3. In the new **Doorbell** tab, enter the address of one of your current cameras, from go2rtc or Frigate. The tab lists
-   example addresses. Then press **Show test popup**: the camera should appear in the top right of the TV. Press Return
-   on the remote to close it.
+   example addresses. Then press **Show test popup**: the camera should appear in the top right of the TV, with a
+   ding-dong. Press Return on the remote to close it.
 
 **When the doorbell arrives**
 
@@ -48,7 +49,7 @@ in the tab.
 
 ## Setting it up
 
-1. **Install.** Download `dist/doorbell-pip-1.0.0.vplugin` (choose **Download raw file**). In Vetro, open Vetro Shards,
+1. **Install.** Download `dist/doorbell-pip-1.1.0.vplugin` (choose **Download raw file**). In Vetro, open Vetro Shards,
    turn on Developer mode, choose **Install from a file**, then switch the Shard on. A **Doorbell** tab appears.
 2. **Camera address.** In the Doorbell tab, enter an `http://` address that gives an MJPEG stream or a single JPEG:
    - **go2rtc** (built into Frigate, or the go2rtc add-on): `http://HOST:1984/api/stream.mjpeg?src=doorbell`
@@ -85,6 +86,7 @@ on the page follows that setting.
 | Screen layout | 1920 × 1080 | Vetro's launcher assumes this layout because the compositor uses it on a 4K panel. If the popup lands in the wrong place or at the wrong size, check "screen reported" in the popup's log and try the other choices |
 | Only while the picture is on | on | |
 | Return closes the popup | on | |
+| Ding-dong volume | 70 | 0 turns it off. The TV's own volume applies too |
 
 ## Return on the remote
 
@@ -94,6 +96,19 @@ found that closing on the press let YouTube receive the rest of the key and leav
 the app as usual. Once the popup closes, Return works normally again.
 
 If Vetro's Remapper has a shortcut on Return and the remote interception is on, that shortcut gets the key first.
+
+## The ding-dong
+
+When the popup appears, the TV plays a short two-note chime (E then C, like a classic door chime). If someone rings
+again while the popup is still up, it plays again. The chime is made in code by the popup program, so no sound file
+ships with the Shard.
+
+The program first plays it through Tizen's raw audio output (`libcapi-media-audio-io`). If that doesn't work, it tries
+`paplay`, `aplay` and `gst-launch-1.0`, in that order. The popup's log says which one worked, or that none did.
+
+The sound goes wherever the TV sends its own sound. If your sources' audio reaches the soundbar without passing through
+the TV (for example straight from an HDMI switch), the chime may come out of the TV's speakers, or not be heard at all.
+While the TV passes Dolby Atmos or other bitstream audio through untouched, it usually can't mix in a sound of its own.
 
 ## The program
 
@@ -110,12 +125,14 @@ The Shard runs these commands through Vetro, as root:
 - writes to `/tmp/vetro-doorbell`: the closing time and the program's pid file, log and picture files;
 - the start of the program.
 
-The program itself connects only to the camera address you enter. The Shard listens only on Vetro's address, plus the
+The program runs as root too. It plays the ding-dong itself, or starts one of the players above to play it.
+It connects only to the camera address you enter. The Shard listens only on Vetro's address, plus the
 optional port. Settings, the token and the last 30 rings are kept in the Shard's own `config.json`.
 
-## Not yet tried on a TV
+## Tested so far
 
-This has been tested on a desktop, with EFL (the graphics library the TV draws with) and a stand-in camera. It has not yet run on an S99H. The
+This has been tested on a desktop, with EFL (the graphics library the TV draws with) and a stand-in camera. The popup
+itself has run on an S99H; the ding-dong has not been heard on one yet. The
 window, the keygrab and the way the program is started are all copied from what Vetro's launcher does on Samsung TVs.
 On the first test, keep the Doorbell tab open: the popup's log shows where the window went, whether Return was grabbed,
 and why there is no picture if there isn't one.

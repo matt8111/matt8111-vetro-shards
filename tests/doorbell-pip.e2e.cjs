@@ -13,7 +13,11 @@ const src = path.join(__dirname, '..', 'plugins', 'doorbell-pip');
 const port = +process.argv[2] || 18085;
 const RUN = '/tmp/vetro-doorbell';
 
-Object.assign(process.env, { VETRO_DOORBELL_DESKTOP: '1', ELM_DISPLAY: 'buffer', ELM_ENGINE: 'buffer',
+// A stand-in "aplay" first on PATH: it notes each ding-dong (a desktop has no Tizen audio-io).
+const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'doorbell-e2e-bin-'));
+fs.writeFileSync(path.join(bin, 'aplay'), '#!/bin/sh\nfor a; do f=$a; done\ncmp -s "$f" /tmp/vetro-doorbell/chime.wav && echo played >> ' + bin + '/count\n', { mode: 0o755 });
+const dings = () => { try { return fs.readFileSync(path.join(bin, 'count'), 'utf8').split('\n').filter(Boolean).length; } catch (e) { return 0; } };
+Object.assign(process.env, { VETRO_DOORBELL_DESKTOP: '1', ELM_DISPLAY: 'buffer', ELM_ENGINE: 'buffer', PATH: bin + ':' + process.env.PATH,
     VETRO_DOORBELL_SNAPSHOT: '/tmp/doorbell-e2e.pam', VETRO_DOORBELL_SNAPSHOT_AT: '2.5' });
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doorbell-e2e-'));
@@ -56,6 +60,8 @@ const running = () => { try { const pid = +fs.readFileSync(RUN + '/overlay.pid',
     assert(/first picture after/.test(olog()), 'it shows the camera');
     assert(fs.existsSync('/tmp/doorbell-e2e.pam'), 'snapshot of the window');
     console.log('ok  started by the Shard, first picture shown (pid ' + pid + ')');
+    assert(/ding-dong played \(aplay\)/.test(olog()) && dings() === 1, 'one ding-dong');
+    console.log('ok  ding-dong played when the popup appeared (through the stand-in aplay)');
 
     const before = +fs.readFileSync(RUN + '/until', 'utf8');
     await sleep(1100);
@@ -63,7 +69,9 @@ const running = () => { try { const pid = +fs.readFileSync(RUN + '/overlay.pid',
     assert.strictEqual(r.body.how, 'extended');
     assert(+fs.readFileSync(RUN + '/until', 'utf8') > before, 'closing time moved');
     assert.strictEqual(running(), pid, 'same window, no second one');
-    console.log('ok  second ring extends the same window');
+    await sleep(900);
+    assert(/rang again/.test(olog()) && dings() === 2, 'a second ding-dong for the second ring');
+    console.log('ok  second ring extends the same window, with a second ding-dong');
 
     r = await call('GET', 'state');
     assert(r.body.tv.running === true && r.body.tv.overlayLog.length > 3);

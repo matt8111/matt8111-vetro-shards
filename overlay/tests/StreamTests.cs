@@ -71,6 +71,46 @@ internal static class StreamTests
         back.Down("XF86Back", 10); back.Down("XF86Back", 10.4);   // auto-repeat
         Check("Return: a lost release closes after 1.5 s", !back.Overdue(11.4) && back.Overdue(11.6) && !back.Pending);
 
+        // The ding-dong: made in code, played through audio-io or the first command-line player that works.
+        short[] pcm = Chime.Synthesize(100);
+        int peak = pcm.Max(v => Math.Abs((int)v));
+        Check("ding-dong: 2.6 s at 44.1 kHz, loud but not clipped", pcm.Length == (int)(Chime.Rate * 2.6) && peak > 28000 && peak <= 29200);
+        Check("ding-dong: quieter at a lower volume", Chime.Synthesize(50).Max(v => Math.Abs((int)v)) < peak / 3 && Chime.Synthesize(0).All(v => v == 0));
+        Check("ding-dong: the dong starts at 0.55 s", Math.Abs((int)pcm[(int)(Chime.Rate * 0.54)]) < Math.Abs((int)pcm[(int)(Chime.Rate * 0.5505)]) + 30000 &&
+            pcm.Skip((int)(Chime.Rate * 0.56)).Take(400).Max(v => Math.Abs((int)v)) > pcm.Skip((int)(Chime.Rate * 0.50)).Take(400).Max(v => Math.Abs((int)v)));
+        Check("ding-dong: ends in silence", pcm.Skip(pcm.Length - 50).All(v => Math.Abs((int)v) < 50));
+        byte[] wav = Chime.Wav(pcm);
+        Check("ding-dong: a valid 16-bit mono WAV", wav.Length == 44 + pcm.Length * 2 && System.Text.Encoding.ASCII.GetString(wav, 0, 4) == "RIFF" &&
+            BitConverter.ToInt32(wav, 24) == 44100 && BitConverter.ToInt16(wav, 22) == 1 && BitConverter.ToInt16(wav, 34) == 16);
+        string outWav = Environment.GetEnvironmentVariable("CHIME_OUT");
+        if (!string.IsNullOrEmpty(outWav)) File.WriteAllBytes(outWav, Chime.Wav(Chime.Synthesize(70)));
+        string outScript = Environment.GetEnvironmentVariable("CHIME_SCRIPT_OUT");
+        if (!string.IsNullOrEmpty(outScript)) File.WriteAllText(outScript, Chime.PlayerScript("/tmp/vetro-doorbell/chime.wav", "/tmp/vetro-doorbell/chime.rc", null));
+
+        // No audio-io on a desktop: the players are tried in order. Stand-ins first on PATH: paplay fails, aplay plays.
+        string bin = Path.Combine(Path.GetTempPath(), "chime-bin-" + Environment.ProcessId), run = Path.Combine(Path.GetTempPath(), "chime-run-" + Environment.ProcessId);
+        Directory.CreateDirectory(bin); Directory.CreateDirectory(run);
+        File.WriteAllText(Path.Combine(bin, "paplay"), "#!/bin/sh\nexit 1\n");
+        File.WriteAllText(Path.Combine(bin, "aplay"), "#!/bin/sh\nfor a; do f=$a; done\ncp \"$f\" " + run + "/played.wav\necho \"$@\" > " + run + "/args\n");
+        foreach (string f in new[] { "paplay", "aplay" }) System.Diagnostics.Process.Start("chmod", "+x " + Path.Combine(bin, f)).WaitForExit();
+        string oldPath = Environment.GetEnvironmentVariable("PATH");
+        Environment.SetEnvironmentVariable("PATH", bin + ":" + oldPath);
+        var chimeLog = new List<string>();
+        Chime.Play(70, run, m => chimeLog.Add(m));
+        Check("ding-dong: audio-io missing here, so it falls back (" + string.Join(" | ", chimeLog) + ")",
+            chimeLog.Count == 2 && chimeLog[0].Contains("audio-io library missing") && chimeLog[1] == "ding-dong played (aplay)");
+        Check("ding-dong: aplay got the WAV", File.Exists(Path.Combine(run, "played.wav")) &&
+            File.ReadAllBytes(Path.Combine(run, "played.wav")).SequenceEqual(Chime.Wav(Chime.Synthesize(70))) && File.ReadAllText(Path.Combine(run, "args")).StartsWith("-q "));
+        chimeLog.Clear(); File.Delete(Path.Combine(run, "played.wav"));
+        Chime.Play(70, run, m => chimeLog.Add(m));
+        Check("ding-dong: the next time goes straight to what worked, quietly", chimeLog.Count == 0 && File.Exists(Path.Combine(run, "played.wav")));
+        Environment.SetEnvironmentVariable("PATH", oldPath);
+        string script = Chime.PlayerScript("/tmp/it's.wav", "/tmp/rc", null);
+        Check("ding-dong: the player script tries paplay, aplay, gst-launch-1.0, then says none", script.IndexOf("paplay '/tmp/it'\\''s.wav'") > 0 &&
+            script.IndexOf("aplay -q") > script.IndexOf("paplay") && script.IndexOf("gst-launch-1.0 -q") > script.IndexOf("aplay -q") && script.Contains("echo none > '/tmp/rc'"));
+        Check("ding-dong: only the player that worked, next time", !Chime.PlayerScript("/a.wav", "/rc", "aplay").Contains("paplay"));
+        System.Diagnostics.Process.Start("sh", "-n -c \"" + script.Replace("\"", "\\\"").Replace("$", "\\$") + "\"").WaitForExit();
+
         Console.WriteLine(_fails == 0 ? "\nall stream tests passed" : "\n" + _fails + " FAILED");
         return _fails == 0 ? 0 : 1;
     }

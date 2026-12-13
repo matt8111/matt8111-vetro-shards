@@ -35,7 +35,7 @@ namespace Doorbell
         private static byte[] _pending;
         private static int _seq, _shownSeq, _loadErrors;
         private static volatile string _sourceStatus = "Connecting…";
-        private static double _startMono, _firstFrame = -1, _lastFrame = -1, _until, _startEpoch;
+        private static double _startMono, _firstFrame = -1, _lastFrame = -1, _until, _startEpoch, _ringUntil;
         private static bool _closing, _loadSize = true, _exiting;
         private static double _alpha, _fadeFrom, _fadeTo, _fadeStart;
         private static IntPtr _animator;
@@ -113,6 +113,8 @@ namespace Doorbell
                 Efl.evas_object_show(_win);
                 if (_o.BackCloses) GrabBack();
                 Fade(1);
+                _ringUntil = _until;
+                Chime.PlayAsync(_o.ChimeVolume, _o.RunDir, Log);
                 Efl.ecore_timer_add(0.04, FrameCb, IntPtr.Zero);
                 Efl.ecore_timer_add(0.25, ClockCb, IntPtr.Zero);
                 OnClock(IntPtr.Zero);
@@ -430,6 +432,9 @@ namespace Doorbell
             {
                 double? u = ReadUntil();
                 if (u.HasValue) _until = u.Value;
+                // The Shard moved the closing time later: the doorbell rang again while the popup was up. Ding-dong again.
+                if (u.HasValue && u.Value > _ringUntil + 2 && !_closing) { Log("rang again: open for longer"); Chime.PlayAsync(_o.ChimeVolume, _o.RunDir, Log); }
+                if (u.HasValue) _ringUntil = u.Value;
                 double now = Epoch(), left = Math.Min(_until, _startEpoch + MaxLifetime) - now;
                 if (left <= 0 && !_closing) { Log(u.HasValue && u.Value <= 1 ? "closed by the Shard" : "time is up"); Close(); }
                 if (Back.Overdue(Mono.Elapsed.TotalSeconds) && !_closing) { Log("closed with Return (its release did not arrive)"); MarkDismissed(); Close(); }
@@ -625,7 +630,7 @@ namespace Doorbell
     {
         public string Url, Title = "Doorbell", UntilPath, RunDir = "/tmp/vetro-doorbell", LogPath, Corner = "top-right";
         public double Seconds = 80, TvInches = 55, Inches = 8, Aspect = 4.0 / 3.0;
-        public int IntervalMs = 250, Margin = 48, NudgeX, NudgeY, ScreenW, ScreenH;
+        public int IntervalMs = 250, Margin = 48, NudgeX, NudgeY, ScreenW, ScreenH, ChimeVolume = 70;
         public bool Cover = true, UseReported, BackCloses = true;
 
         public static Options Parse(string[] args)
@@ -651,6 +656,7 @@ namespace Doorbell
                     case "--margin": o.Margin = (int)Num(k, v, 0, 400); i++; break;
                     case "--fit": o.Cover = Need(k, v) != "contain"; i++; break;
                     case "--no-back": o.BackCloses = false; break;
+                    case "--chime-volume": o.ChimeVolume = (int)Num(k, v, 0, 100); i++; break;
                     case "--nudge":
                         {
                             string[] p = Need(k, v).Split(',');
