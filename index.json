@@ -1,0 +1,18 @@
+{
+  "format": "vetro-plugin-index",
+  "version": 1,
+  "plugins": [
+    {
+      "id": "art-screensaver",
+      "name": "Art Screensaver",
+      "version": "1.0.0",
+      "author": "matt8111",
+      "description": "When the TV's screensaver starts, opens an app of your choice instead (the Art Mode shortcut by default). Talks to no host.",
+      "permissions": [
+        "exec"
+      ],
+      "url": "dist/art-screensaver-1.0.0.vplugin",
+      "sha256": "b6b5653e60495c9b14dc0785db386aa02326510af9535defb431c123f2917fbf"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "art-screensaver",
+  "name": "Art Screensaver",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "permissions": ["exec"],
+  "author": "matt8111",
+  "description": "When the TV's screensaver starts, opens an app of your choice instead (the Art Mode shortcut by default). Talks to no host.",
+  "main": "index.js",
+  "ui": { "label": "Art Screensaver" }
+}

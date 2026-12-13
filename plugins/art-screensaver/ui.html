@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Art Screensaver</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mute:#6b6b70; --line:#e4e2dd; --acc:#3b5bdb; --ok:#2b8a3e; --bad:#c92a2a; --warn:#b7791f; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141416; --card:#1e1e21; --ink:#ececef; --mute:#9a9aa2; --line:#2e2e33; --acc:#748ffc; --ok:#51cf66; --bad:#ff6b6b; --warn:#fcc419; } }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:20px; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  h1 { font-size:20px; margin:0; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:0 0 10px; font-weight:600; }
+  .top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  .top .sp { flex:1; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  button { font:inherit; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:8px; padding:7px 12px; cursor:pointer; }
+  button.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  button.sm { padding:3px 8px; font-size:13px; }
+  button:disabled { opacity:.5; cursor:default; }
+  input[type=text], input[type=number], select, textarea { font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:6px 8px; width:100%; }
+  textarea { min-height:52px; resize:vertical; font-family:ui-monospace,Menlo,monospace; font-size:13px; }
+  label.f { display:block; margin:10px 0 4px; font-size:13px; color:var(--mute); }
+  .row { display:flex; gap:10px; align-items:center; }
+  .row > * { flex:1; }
+  .big { font-size:26px; font-weight:650; }
+  .pill { display:inline-block; padding:2px 10px; border-radius:99px; font-size:13px; font-weight:600; border:1px solid currentColor; }
+  .on { color:var(--ok); } .off { color:var(--mute); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td { padding:6px 4px; border-top:1px solid var(--line); vertical-align:top; }
+  tr:first-child td { border-top:0; }
+  code, .mono { font-family:ui-monospace,Menlo,monospace; font-size:13px; word-break:break-all; }
+  .mute { color:var(--mute); font-size:13px; }
+  .msg { min-height:20px; margin-top:8px; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Art Screensaver</h1>
+  <span id="armed" class="pill off">…</span>
+  <span class="sp"></span>
+  <button id="arm">…</button>
+  <button id="run" class="pri">Open it now</button>
+</div>
+
+<div class="grid">
+  <section class="card">
+    <h2>Right now</h2>
+    <div class="big" id="ss">…</div>
+    <div class="mute" id="ssWhy"></div>
+    <table style="margin-top:10px">
+      <tr><td>Counts</td><td>Signal</td><td>Value</td></tr>
+      <tr><td><input type="checkbox" data-sig="flag"></td><td>Screensaver flag</td><td class="mono" id="vFlag">…</td></tr>
+      <tr><td><input type="checkbox" data-sig="process"></td><td>Screensaver process</td><td class="mono" id="vProc">…</td></tr>
+      <tr><td><input type="checkbox" data-sig="foreground"></td><td>Screensaver app on screen</td><td class="mono" id="vFg">…</td></tr>
+      <tr><td><input type="checkbox" data-sig="app"></td><td>Screensaver app running</td><td class="mono" id="vApp">…</td></tr>
+    </table>
+    <div class="mute" style="margin-top:8px">Tick the signals that switch on with your screensaver and stay off otherwise. Changes here are saved at once.</div>
+    <div class="msg" id="liveMsg"></div>
+  </section>
+
+  <section class="card">
+    <h2>Opens</h2>
+    <div class="big" style="font-size:19px" id="target">…</div>
+    <div class="mono mute" id="targetId"></div>
+    <label class="f" for="appSel">Choose another app</label>
+    <div class="row">
+      <select id="appSel"><option value="">Loading the app list…</option></select>
+      <button id="reloadApps" style="flex:0 0 auto">Reload</button>
+    </div>
+    <label class="f" for="appId">…or type an app id</label>
+    <div class="row">
+      <input type="text" id="appId" placeholder="ArtLnch001.ArtModeShortcut">
+      <button id="setApp" style="flex:0 0 auto">Use</button>
+    </div>
+    <div class="msg" id="appMsg"></div>
+  </section>
+
+  <section class="card">
+    <h2>Settings</h2>
+    <label class="f" for="trig">Screensaver apps (app ids, used by the two "app" signals)</label>
+    <textarea id="trig"></textarea>
+    <label class="f" for="excl">Leave alone: don't replace the screensaver when this app was on screen</label>
+    <textarea id="excl" placeholder="e.g. org.jellyfin.tizen"></textarea>
+    <label class="f" for="dismiss">Before opening the app</label>
+    <div class="row">
+      <select id="dismiss">
+        <option value="key">Press a key to dismiss the screensaver</option>
+        <option value="terminate">Close the screensaver apps</option>
+        <option value="none">Nothing, just open the app</option>
+      </select>
+      <input type="text" id="key" style="flex:0 0 110px" title="Key name for input_keyevent">
+    </div>
+    <div class="row">
+      <div><label class="f" for="delay">Wait after dismissing (ms)</label><input type="number" id="delay" min="0" max="10000" step="100"></div>
+      <div><label class="f" for="cool">Cooldown (s)</label><input type="number" id="cool" min="10" max="3600"></div>
+      <div><label class="f" for="poll">Check every (s)</label><input type="number" id="poll" min="1" max="60"></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="save" class="pri" style="flex:0 0 auto">Save</button>
+      <button id="reset" style="flex:0 0 auto">Reset to defaults</button>
+      <span></span>
+    </div>
+    <div class="msg" id="setMsg"></div>
+  </section>
+
+  <section class="card">
+    <h2>Recently on screen</h2>
+    <div class="mute">Let the screensaver start, then look here: a new app id that appeared with it can be added as a screensaver app.</div>
+    <table id="recent" style="margin-top:8px"></table>
+  </section>
+
+  <section class="card" style="grid-column:1/-1">
+    <div class="row"><h2 style="margin:0">Activity</h2><span></span><button id="clear" class="sm" style="flex:0 0 auto">Clear</button></div>
+    <table id="log" style="margin-top:8px"></table>
+  </section>
+</div>
+
+<script>
+(function () {
+  var S = null, formDone = false;
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function t(ms) { var d = new Date(ms); return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + (new Date().toDateString() === d.toDateString() ? '' : ' ' + d.toLocaleDateString()); }
+  function get(u) { return fetch(u, { cache: 'no-store' }).then(function (r) { return r.json(); }); }
+  function post(u, body) {
+    return fetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok || j.ok === false) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
+  }
+  function msg(id, text, cls) { var el = $(id); el.textContent = text || ''; el.className = 'msg ' + (cls || ''); }
+  function lines(v) { return v.split(/[\s,]+/).filter(Boolean); }
+
+  function fillForm(s) {
+    $('trig').value = s.triggerApps.join('\n');
+    $('excl').value = s.excludeApps.join('\n');
+    $('dismiss').value = s.dismiss;
+    $('key').value = s.dismissKey;
+    $('delay').value = s.delayMs;
+    $('cool').value = s.cooldownSeconds;
+    $('poll').value = s.pollSeconds;
+    formDone = true;
+  }
+
+  function render(st) {
+    S = st;
+    var s = st.settings, L = st.live;
+    $('armed').textContent = s.armed ? 'Armed' : 'Paused';
+    $('armed').className = 'pill ' + (s.armed ? 'on' : 'off');
+    $('arm').textContent = s.armed ? 'Pause' : 'Arm';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-sig]'), function (cb) {
+      if (document.activeElement !== cb) cb.checked = !!s.signals[cb.getAttribute('data-sig')];
+    });
+    if (!formDone) fillForm(s);
+    $('target').textContent = s.targetName || s.targetAppId || 'Nothing chosen yet';
+    $('targetId').textContent = s.targetName && s.targetAppId ? s.targetAppId : '';
+    $('run').disabled = !s.targetAppId;
+
+    if (L) {
+      var on = L.active.length > 0;
+      $('ss').innerHTML = on ? '<span class="on">Screensaver on</span>' : 'No screensaver';
+      $('ssWhy').textContent = on ? 'Seen by: ' + L.active.join(', ') : (st.cooldownLeft ? 'Cooldown: ' + st.cooldownLeft + ' s' : 'Checked ' + t(L.at));
+      $('vFlag').textContent = L.flag === null ? 'not readable' : (L.flag ? 'on' : 'off');
+      $('vFlag').title = L.flagRaw || '';
+      $('vProc').textContent = L.process ? 'running' : 'not running';
+      $('vFg').textContent = L.fg || '(none)';
+      $('vApp').textContent = L.triggerRunning === null ? '…' : (L.triggerRunning.length ? L.triggerRunning.join(', ') : 'none running');
+    }
+    msg('liveMsg', st.error ? 'Last check failed: ' + st.error : '', st.error ? 'bad' : '');
+
+    $('recent').innerHTML = st.recent.length ? st.recent.map(function (r) {
+      var isTrig = s.triggerApps.indexOf(r.appId) >= 0, isEx = s.excludeApps.indexOf(r.appId) >= 0;
+      return '<tr><td class="mute" style="white-space:nowrap;width:1%">' + esc(t(r.at)) + '</td><td><div class="mono">' + esc(r.appId) +
+        (isTrig ? ' <span class="pill warn" style="font-size:11px">screensaver</span>' : '') + (isEx ? ' <span class="pill off" style="font-size:11px">left alone</span>' : '') +
+        '</div><div style="margin-top:4px">' +
+        (isTrig ? '' : '<button class="sm" data-add="triggerApps" data-id="' + esc(r.appId) + '">Mark as screensaver</button> ') +
+        (isEx ? '' : '<button class="sm" data-add="excludeApps" data-id="' + esc(r.appId) + '">Leave alone</button>') + '</div></td></tr>';
+    }).join('') : '<tr><td class="mute">Nothing yet.</td></tr>';
+
+    $('log').innerHTML = st.log.length ? st.log.map(function (e) {
+      var cls = e.skipped ? 'off' : (e.ok ? 'on' : 'bad');
+      var what = e.skipped ? 'Skipped' : (e.ok ? 'Opened' : 'Failed');
+      if (e.why === 'setup') { what = 'Setup'; e = Object.assign({}, e, { why: '' }); }
+      var bits = [];
+      if (e.appId && e.why !== 'setup') bits.push('<span class="mono">' + esc(e.appId) + '</span>');
+      if (e.from) bits.push('over <span class="mono">' + esc(e.from) + '</span>');
+      if (e.after !== undefined) bits.push('then on screen: <span class="mono">' + esc(e.after || '(none)') + '</span>');
+      if (e.detail) bits.push(esc(e.detail));
+      if (e.error) bits.push('<span class="' + (e.skipped ? 'mute' : 'bad') + '">' + esc(e.error) + '</span>');
+      return '<tr><td class="mute" style="white-space:nowrap;width:1%">' + esc(t(e.at)) + '</td><td><b class="' + cls + '">' + what + '</b> <span class="mute">' + esc(e.why) + '</span><br>' + bits.join(' · ') + '</td></tr>';
+    }).join('') : '<tr><td class="mute">No activity yet.</td></tr>';
+  }
+
+  function refresh() { return get('state').then(render).catch(function (e) { msg('liveMsg', 'Cannot reach the TV: ' + e.message, 'bad'); }); }
+
+  function loadApps(force) {
+    $('appSel').innerHTML = '<option value="">Loading the app list…</option>';
+    get('apps' + (force ? '?force=1' : '')).then(function (j) {
+      if (!j.apps) throw new Error(j.error || 'no list');
+      $('appSel').innerHTML = '<option value="">Pick an app…</option>' + j.apps.map(function (a) {
+        return '<option value="' + esc(a.appId) + '" data-name="' + esc(a.name) + '"' + (S && S.settings.targetAppId === a.appId ? ' selected' : '') + '>' + esc(a.name) + ' — ' + esc(a.appId) + '</option>';
+      }).join('');
+    }).catch(function (e) { $('appSel').innerHTML = '<option value="">App list unavailable</option>'; msg('appMsg', e.message, 'bad'); });
+  }
+
+  function saveSettings(patch, where) {
+    return post('settings', patch).then(function (st) { formDone = false; render(st); msg(where, 'Saved.', 'on'); })
+      .catch(function (e) { msg(where, e.message, 'bad'); });
+  }
+
+  $('appSel').onchange = function () {
+    var o = this.options[this.selectedIndex];
+    if (!o || !o.value) return;
+    saveSettings({ targetAppId: o.value, targetName: o.getAttribute('data-name') || '' }, 'appMsg');
+  };
+  $('setApp').onclick = function () {
+    var v = $('appId').value.trim();
+    if (!v) return;
+    var name = '';
+    Array.prototype.forEach.call($('appSel').options, function (o) { if (o.value === v) name = o.getAttribute('data-name') || ''; });
+    saveSettings({ targetAppId: v, targetName: name }, 'appMsg');
+  };
+  $('reloadApps').onclick = function () { loadApps(true); };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-sig]'), function (cb) {
+    cb.onchange = function () {
+      var sig = {}; sig[cb.getAttribute('data-sig')] = cb.checked;
+      var all = {}; Object.keys(S.settings.signals).forEach(function (k) { all[k] = S.settings.signals[k]; });
+      all[cb.getAttribute('data-sig')] = cb.checked;
+      post('settings', { signals: all }).then(function (st) { render(st); msg('liveMsg', 'Saved.', 'on'); })
+        .catch(function (e) { cb.checked = !cb.checked; msg('liveMsg', e.message, 'bad'); });
+    };
+  });
+  $('save').onclick = function () {
+    saveSettings({
+      triggerApps: lines($('trig').value), excludeApps: lines($('excl').value),
+      dismiss: $('dismiss').value, dismissKey: $('key').value.trim(),
+      delayMs: Number($('delay').value), cooldownSeconds: Number($('cool').value), pollSeconds: Number($('poll').value)
+    }, 'setMsg');
+  };
+  $('reset').onclick = function () {
+    post('reset', {}).then(function (st) { formDone = false; render(st); msg('setMsg', 'Back to defaults.', 'on'); }).catch(function (e) { msg('setMsg', e.message, 'bad'); });
+  };
+  $('arm').onclick = function () { post('arm', { armed: !S.settings.armed }).then(render).catch(function (e) { msg('liveMsg', e.message, 'bad'); }); };
+  $('run').onclick = function () {
+    var b = this; b.disabled = true;
+    post('run', {}).then(render).catch(function (e) { msg('liveMsg', e.message, 'bad'); }).then(function () { b.disabled = false; });
+  };
+  $('clear').onclick = function () { post('clear-log', {}).then(render); };
+  $('recent').onclick = function (ev) {
+    var b = ev.target.closest && ev.target.closest('button[data-add]');
+    if (!b || !S) return;
+    var key = b.getAttribute('data-add'), patch = {};
+    patch[key] = S.settings[key].concat([b.getAttribute('data-id')]);
+    if (key === 'triggerApps' && !S.settings.signals.foreground) patch.signals = { flag: S.settings.signals.flag, process: S.settings.signals.process, foreground: true, app: S.settings.signals.app };
+    saveSettings(patch, 'setMsg');
+  };
+
+  refresh().then(function () { loadApps(false); });
+  setInterval(refresh, 2000);
+})();
+</script>
+</body>
+</html>
