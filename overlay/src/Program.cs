@@ -31,6 +31,13 @@ namespace Doorbell
         private static readonly Stopwatch Mono = Stopwatch.StartNew();
 
         private static IntPtr _win, _back, _clip, _video, _shade, _front, _dot, _title, _time, _status, _detail;
+        // The reply menu: a row (normal and focused background, label) per reply, and a hint line that turns into the result.
+        private static ReplyMenu _menu;
+        private static IntPtr[] _rowBg, _rowFocus, _rowText;
+        private static IntPtr _hint;
+        private static string _hintText;
+        private static volatile string _replyResult;
+        private static int _shownFocus = -1;
         private static readonly object Sync = new object();
         private static byte[] _pending;
         private static int _seq, _shownSeq, _loadErrors;
@@ -45,7 +52,7 @@ namespace Doorbell
 
         // Return closes the popup (BackKey): grabbed at the top position while the popup is on screen, released when it goes.
         private static readonly BackKey Back = new BackKey();
-        private static bool _backGrabbed, _desktop;
+        private static bool _desktop;
 
         // Kept in static fields: the GC must never collect a callback that EFL still holds.
         private static readonly Efl.TaskCb FrameCb = OnFrameTick, ClockCb = OnClock, FadeCb = OnFade;
@@ -84,7 +91,10 @@ namespace Doorbell
                 else if (_o.UseReported && sw >= 1280 && sh >= 720 && sw <= 7680 && sh <= 4320) { lw = sw; lh = sh; }
                 Log("screen reported " + sw + "x" + sh + ", layout " + lw + "x" + lh);
                 sw = lw; sh = lh;
-                _l = Layout.Compute(sw, sh, _o.TvInches, _o.Inches, _o.Aspect, _o.Corner, _o.Margin, _o.NudgeX, _o.NudgeY);
+                int rows = _o.Replies.Count > 0 && !string.IsNullOrEmpty(_o.ReplyUrl) ? _o.Replies.Count : 0;
+                if (_o.Replies.Count > 0 && rows == 0) Log("replies given without --reply-url: no menu");
+                _menu = new ReplyMenu(rows);
+                _l = Layout.Compute(sw, sh, _o.TvInches, _o.Inches, _o.Aspect, _o.Corner, _o.Margin, _o.NudgeX, _o.NudgeY, rows);
                 Log("window " + _l.Window + ", picture " + _l.Video.W + "x" + _l.Video.H + " (" + _o.Inches + "\" on a " + _o.TvInches +
                     "\" screen, " + _l.PxPerInch.ToString("0.0", CultureInfo.InvariantCulture) + " px per inch)");
 
@@ -111,7 +121,7 @@ namespace Doorbell
                 Build();
                 Apply(0);
                 Efl.evas_object_show(_win);
-                if (_o.BackCloses) GrabBack();
+                GrabKeys();
                 Fade(1);
                 _ringUntil = _until;
                 Chime.PlayAsync(_o.ChimeVolume, _o.RunDir, Log);
@@ -175,6 +185,71 @@ namespace Doorbell
             _detail = Text(evas, Math.Max(9, (int)Math.Round(12 * s)), "");
             PlaceCaption();
             PlaceStatus();
+            BuildMenu(evas);
+        }
+
+        private static void BuildMenu(IntPtr evas)
+        {
+            int n = _menu.Count;
+            if (n == 0) return;
+            Rect m = _l.Menu;
+            double s = _l.Scale;
+            int rowH = (int)Math.Round(38 * s), gap = (int)Math.Round(6 * s), top = m.Y + (int)Math.Round(10 * s);
+            int inset = (int)Math.Round(6 * s), w = Math.Max(20, m.W - 2 * inset), r = rowH / 2;
+            _rowBg = new IntPtr[n]; _rowFocus = new IntPtr[n]; _rowText = new IntPtr[n];
+            int size = Math.Max(10, (int)Math.Round(17 * s));
+            for (int i = 0; i < n; i++)
+            {
+                int y = top + i * (rowH + gap);
+                _rowBg[i] = Generated(evas, m.X + inset, y, w, rowH, Paint.Filled(w, rowH, r, 0xFFFFFF, 0.10));
+                _rowFocus[i] = Generated(evas, m.X + inset, y, w, rowH, Paint.Filled(w, rowH, r, 0xA5D8FF, 0.96));
+                _rowText[i] = Text(evas, size, "");
+                Efl.evas_object_text_style_set(_rowText[i], 0);   // EVAS_TEXT_STYLE_PLAIN: no shadow on a solid row
+                FitText(_rowText[i], _o.Replies[i], w - 2 * (int)Math.Round(14 * s));
+                int th = Efl.evas_object_text_vert_advance_get(_rowText[i]);
+                Efl.evas_object_move(_rowText[i], m.X + inset + (int)Math.Round(14 * s), y + (rowH - th) / 2);
+            }
+            _hint = Text(evas, Math.Max(9, (int)Math.Round(13 * s)), "");
+            SetHint("Up/Down to choose, OK to send");
+            RefreshMenu();
+        }
+
+        private static void SetHint(string text)
+        {
+            if (_hint == IntPtr.Zero || text == _hintText) return;
+            _hintText = text;
+            Rect m = _l.Menu;
+            double s = _l.Scale;
+            FitText(_hint, text, m.W - 2 * (int)Math.Round(10 * s));
+            int th = Efl.evas_object_text_vert_advance_get(_hint);
+            Efl.evas_object_move(_hint, m.X + (int)Math.Round(10 * s), m.Y + m.H - th - (int)Math.Round(6 * s));
+        }
+
+        /// <summary>Shows the focused row; the colours themselves are set by Apply (they follow the fade).</summary>
+        private static void RefreshMenu()
+        {
+            if (_menu == null || _menu.Count == 0 || _shownFocus == _menu.Focus) return;
+            _shownFocus = _menu.Focus;
+            for (int i = 0; i < _menu.Count; i++)
+            {
+                if (i == _menu.Focus) { Efl.evas_object_show(_rowFocus[i]); Efl.evas_object_hide(_rowBg[i]); }
+                else { Efl.evas_object_hide(_rowFocus[i]); Efl.evas_object_show(_rowBg[i]); }
+            }
+            Apply(_alpha);
+        }
+
+        private static void SendReply(int index)
+        {
+            string label = _o.Replies[index], url = _o.ReplyUrl;
+            SetHint("Sending \u201c" + label + "\u201d\u2026");
+            Log("reply " + (index + 1) + " chosen: " + label);
+            var t = new System.Threading.Thread(() =>
+            {
+                string why = ReplySender.Post(url, label, index);
+                Log(why == null ? "reply sent to Home Assistant" : "reply not sent: " + why);
+                _replyResult = why == null ? "Sent: " + label : "Not sent: " + why;
+            }) { IsBackground = true, Name = "doorbell-reply" };
+            t.Start();
         }
 
         private static IntPtr Generated(IntPtr evas, int x, int y, int w, int h, uint[] px)
@@ -275,6 +350,16 @@ namespace Doorbell
             Tint(_title, 0xFFFFFF, 0.96 * a);
             Tint(_time, 0xFFFFFF, 0.85 * a);
             Tint(_status, 0xFFFFFF, 0.92 * a);
+            if (_menu != null && _menu.Count > 0)
+            {
+                for (int i = 0; i < _menu.Count; i++)
+                {
+                    Tint(_rowBg[i], 0xFFFFFF, a);
+                    Tint(_rowFocus[i], 0xFFFFFF, a);
+                    Tint(_rowText[i], i == _menu.Focus ? 0x10161F : 0xFFFFFF, (i == _menu.Focus ? 1.0 : 0.9) * a);
+                }
+                Tint(_hint, 0xFFFFFF, 0.7 * a);
+            }
             Tint(_detail, 0xFFFFFF, 0.7 * a);
         }
 
@@ -358,42 +443,56 @@ namespace Doorbell
 
         // ---------- the remote's Return key ----------
 
-        /// <summary>As Vetro's number pad does: the window keeps skipping the focus (the app underneath keeps it) and takes Return
-        /// with a keygrab at the top position, so only this window gets it while it is the topmost one.</summary>
-        private static void GrabBack()
+        /// <summary>As Vetro's number pad does: the window keeps skipping the focus (the app underneath keeps it) and takes its
+        /// keys with a keygrab at the top position, so only this window gets them while it is the topmost one: Return (XF86Back),
+        /// and with the reply menu Up, Down and OK too.</summary>
+        private static readonly System.Collections.Generic.List<string> Grabbed = new System.Collections.Generic.List<string>();
+
+        private static void GrabKeys()
         {
+            var keys = new System.Collections.Generic.List<string>();
+            if (_o.BackCloses) keys.Add("XF86Back");
+            if (_menu.Count > 0) keys.AddRange(new[] { "Up", "Down", "Return", "KP_Enter" });
+            if (keys.Count == 0) return;
             try
             {
                 Efl.evas_object_event_callback_add(_win, Efl.EvasCallbackKeyDown, KeyDownCb, IntPtr.Zero);
                 Efl.evas_object_event_callback_add(_win, Efl.EvasCallbackKeyUp, KeyUpCb, IntPtr.Zero);
-                Efl.evas_object_key_grab(_win, "XF86Back", 0, 0, true);
-                bool ok;
-                try { ok = Efl.elm_win_keygrab_set(_win, "XF86Back", 0, 0, 0, Efl.ElmWinKeygrabTopmost); }
-                catch (EntryPointNotFoundException) { ok = false; }
-                _backGrabbed = true;
+                var refused = new System.Collections.Generic.List<string>();
+                foreach (string k in keys)
+                {
+                    Efl.evas_object_key_grab(_win, k, 0, 0, true);
+                    bool ok;
+                    try { ok = Efl.elm_win_keygrab_set(_win, k, 0, 0, 0, Efl.ElmWinKeygrabTopmost); }
+                    catch (EntryPointNotFoundException) { ok = false; }
+                    if (!ok) refused.Add(k);
+                    Grabbed.Add(k);
+                }
                 if (_desktop)
                 {
-                    // A desktop has no top-position grab: take the focus so Escape reaches the window while trying it out.
+                    // A desktop has no top-position grab: take the focus so the keys reach the window while trying it out.
                     Efl.evas_object_key_grab(_win, "Escape", 0, 0, true);
                     Efl.elm_win_prop_focus_skip_set(_win, false);
                     Efl.elm_win_activate(_win);
                     Efl.evas_object_focus_set(_win, true);
                 }
-                Log(ok ? "Return closes the popup (key grabbed)" : "Return could not be grabbed: the popup closes on its own only");
+                Log("keys taken while on screen: " + string.Join(", ", keys) + (refused.Count == 0 ? "" : " (not grabbed: " + string.Join(", ", refused) + ")"));
             }
-            catch (Exception ex) { Log("Return key: " + ex.Message); }
+            catch (Exception ex) { Log("keys: " + ex.Message); }
         }
 
-        private static void UngrabBack()
+        private static void UngrabKeys()
         {
-            if (!_backGrabbed) return;
-            _backGrabbed = false;
-            try
+            foreach (string k in Grabbed)
             {
-                try { Efl.elm_win_keygrab_unset(_win, "XF86Back", 0, 0); } catch (EntryPointNotFoundException) { }
-                Efl.evas_object_key_ungrab(_win, "XF86Back", 0, 0);
+                try
+                {
+                    try { Efl.elm_win_keygrab_unset(_win, k, 0, 0); } catch (EntryPointNotFoundException) { }
+                    Efl.evas_object_key_ungrab(_win, k, 0, 0);
+                }
+                catch (Exception ex) { Log("key release: " + ex.Message); }
             }
-            catch (Exception ex) { Log("Return key release: " + ex.Message); }
+            Grabbed.Clear();
         }
 
         private static void OnKeyDown(IntPtr data, IntPtr evas, IntPtr obj, IntPtr eventInfo)
@@ -402,7 +501,15 @@ namespace Doorbell
             {
                 // Evas_Event_Key_Down starts with `const char *keyname` (as Vetro's launcher reads it).
                 string key = Marshal.PtrToStringAnsi(Marshal.ReadIntPtr(eventInfo));
-                if (!_closing) Back.Down(key, Mono.Elapsed.TotalSeconds);
+                if (_closing) return;
+                int send;
+                if (_menu.Down(key, Mono.Elapsed.TotalSeconds, out send))
+                {
+                    RefreshMenu();
+                    if (send >= 0) SendReply(send);
+                    return;
+                }
+                if (_o.BackCloses) Back.Down(key, Mono.Elapsed.TotalSeconds);
             }
             catch (Exception ex) { Log("key: " + ex.Message); }
         }
@@ -412,6 +519,7 @@ namespace Doorbell
             try
             {
                 string key = Marshal.PtrToStringAnsi(Marshal.ReadIntPtr(eventInfo));
+                _menu.Up(key);
                 if (Back.Up(key) && !_closing) { Log("closed with Return"); MarkDismissed(); Close(); }
             }
             catch (Exception ex) { Log("key up: " + ex.Message); }
@@ -441,6 +549,8 @@ namespace Doorbell
                 string c = Paint.Clock(left);
                 if (c != _shownClock) { _shownClock = c; Efl.evas_object_text_text_set(_time, c); PlaceCaption(); }
                 UpdateStatus();
+                string rr = _replyResult;
+                if (rr != null) { _replyResult = null; SetHint(rr); }
                 if (_animator == IntPtr.Zero) Apply(_alpha);   // the dot blinks
                 Snapshot();
             }
@@ -534,7 +644,7 @@ namespace Doorbell
         {
             if (_exiting) return;
             _exiting = true;
-            UngrabBack();
+            UngrabKeys();
             try { Efl.evas_object_hide(_win); } catch (Exception) { }
             Cleanup();
             Log("closed");
@@ -632,6 +742,8 @@ namespace Doorbell
         public double Seconds = 80, TvInches = 55, Inches = 8, Aspect = 4.0 / 3.0;
         public int IntervalMs = 250, Margin = 48, NudgeX, NudgeY, ScreenW, ScreenH, ChimeVolume = 70;
         public bool Cover = true, UseReported, BackCloses = true;
+        public string ReplyUrl;
+        public readonly System.Collections.Generic.List<string> Replies = new System.Collections.Generic.List<string>();
 
         public static Options Parse(string[] args)
         {
@@ -657,6 +769,10 @@ namespace Doorbell
                     case "--fit": o.Cover = Need(k, v) != "contain"; i++; break;
                     case "--no-back": o.BackCloses = false; break;
                     case "--chime-volume": o.ChimeVolume = (int)Num(k, v, 0, 100); i++; break;
+                    case "--reply":
+                        if (o.Replies.Count >= 4) throw new ArgumentException("at most 4 replies");
+                        o.Replies.Add(Need(k, v)); i++; break;
+                    case "--reply-url": o.ReplyUrl = Need(k, v); FrameSource.Check(o.ReplyUrl); i++; break;
                     case "--nudge":
                         {
                             string[] p = Need(k, v).Split(',');

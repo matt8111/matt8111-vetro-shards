@@ -41,8 +41,22 @@ assert.throws(() => I.settings({ title: 'x'.repeat(41) }, true), /40/);
 assert.strictEqual(I.settings({}, true).chimeVolume, 70);
 assert.strictEqual(I.settings({ chimeVolume: 0 }, true).chimeVolume, 0, '0 turns the ding-dong off');
 assert.throws(() => I.settings({ chimeVolume: 101 }, true), /0 \(off\) to 100/);
+assert.throws(() => I.settings({ haUrl: 'https://ha:8123' }, true), /Home Assistant address/);
+assert.strictEqual(I.settings({ haUrl: ' http://192.168.1.137:8123/ ' }, true).haUrl, 'http://192.168.1.137:8123', 'trailing slash dropped');
+assert.throws(() => I.settings({ reply1: 'x'.repeat(41) }, true), /Reply 1 is at most 40/);
+assert.throws(() => I.settings({ webhookId: 'nope' }, true), /webhook/);
 console.log('ok  settings');
 
+const withMenu = I.settings({ reply1: 'Coming!', reply2: 'Please leave it at the door', haUrl: 'http://192.168.1.137:8123', webhookId: 'tv-doorbell-reply-0123456789ab' }, true);
+assert.strictEqual(I.replyUrl(withMenu), 'http://192.168.1.137:8123/api/webhook/tv-doorbell-reply-0123456789ab');
+let margs = I.overlayArgs(withMenu, 80);
+assert.deepStrictEqual(margs.slice(margs.indexOf('--reply')), ['--reply', 'Coming!', '--reply', 'Please leave it at the door', '--reply-url', 'http://192.168.1.137:8123/api/webhook/tv-doorbell-reply-0123456789ab']);
+assert(I.overlayArgs(I.settings({ reply1: 'Coming!' }, false), 80).indexOf('--reply') < 0, 'no menu without a Home Assistant address');
+const only2 = I.settings({ reply2: 'Later', haUrl: 'http://ha:8123', webhookId: 'tv-doorbell-reply-0123456789ab' }, true);
+assert.deepStrictEqual(I.overlayArgs(only2, 80).filter((a, i, all) => all[i - 1] === '--reply'), ['Later'], 'an empty reply 1 is left out');
+const LM = I.layout(I.settings({ inches: 24, reply1: 'a', reply2: 'b', haUrl: 'http://ha:8123', webhookId: 'tv-doorbell-reply-0123456789ab' }, true));
+assert.deepStrictEqual([LM.picW, LM.picH, LM.winW, LM.winH, LM.x, LM.y], [769, 577, 777, 707, 1095, 48], 'same as the program with the menu (StreamTests: 777x707+1095+48)');
+console.log('ok  quick replies: settings, arguments, layout with the menu');
 const L = I.layout(I.settings({}, false));
 assert.deepStrictEqual([L.picW, L.picH, L.winW, L.winH, L.x, L.y], [256, 192, 264, 200, 1608, 48], 'same as the program (Geometry.cs)');
 assert.strictEqual(L.inW, 6.4); assert.strictEqual(L.inH, 4.8);
@@ -139,6 +153,7 @@ function call(p, method, sub, body, headers) {
     t.p.start();
     const token = t.config.token;
     assert(/^[0-9a-f]{32}$/.test(token), 'a token is made at the first start');
+    assert(/^tv-doorbell-reply-[0-9a-f]{12}$/.test(t.config.webhookId), 'and a webhook id');
     const dll = path.join(t.dir, 'overlay', 'vetro-doorbell.dll');
     assert(fs.existsSync(dll) && fs.existsSync(path.join(t.dir, 'overlay', 'vetro-doorbell.runtimeconfig.json')), 'the program is written next to the Shard');
     const crypto = require('crypto');
@@ -160,6 +175,9 @@ function call(p, method, sub, body, headers) {
     r = await call(t.p, 'POST', 'settings', { token: 'f'.repeat(32), url: 'https://x' });
     assert.strictEqual(r.code, 400, 'a bad address is refused');
     assert.strictEqual(t.config.token, token, 'the page cannot set the token');
+    const hookId = t.config.webhookId;
+    r = await call(t.p, 'POST', 'settings', { webhookId: 'tv-doorbell-reply-ffffffffffff' });
+    assert.strictEqual(t.config.webhookId, hookId, 'nor the webhook id');
 
     t.power = 4;
     r = await call(t.p, 'POST', 'ring', '', H);
@@ -226,7 +244,13 @@ function call(p, method, sub, body, headers) {
     assert(r.body.tv && r.body.tv.power === 'on' && r.body.program.ok && r.body.layout.picW === 256 && r.body.log.length > 5);
     assert.strictEqual(r.body.log[0].via, 'ha', 'newest first');
     r = await call(t.p, 'GET', 'ui');
-    assert(/Doorbell Popup/.test(r.body) && /X-Doorbell-Token/.test(r.body));
+    assert(/Doorbell Popup/.test(r.body) && /X-Doorbell-Token/.test(r.body) && /Quick replies/.test(r.body) && /trigger: webhook/.test(r.body));
+    await call(t.p, 'POST', 'settings', { reply1: 'Coming!', reply2: 'Please leave it at the door', haUrl: 'http://192.168.1.137:8123' });
+    t.running = false; t.now += 60000;
+    await call(t.p, 'POST', 'ring', '', H);
+    assert(t.launched.indexOf("'--reply' 'Coming!' '--reply' 'Please leave it at the door' '--reply-url' 'http://192.168.1.137:8123/api/webhook/" + hookId + "'") >= 0, 'the menu reaches the program');
+    await call(t.p, 'POST', 'reset', {});
+    assert.strictEqual(t.config.reply1, 'Coming!', 'Defaults keeps the replies');
     assert.strictEqual((await call(t.p, 'GET', 'nope')).code, 404);
     console.log('ok  state and page');
 

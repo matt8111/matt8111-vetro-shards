@@ -12,5 +12,7 @@
     <Compile Include="../src/Geometry.cs" />
     <Compile Include="../src/BackKey.cs" />
     <Compile Include="../src/Chime.cs" />
+    <Compile Include="../src/Replies.cs" />
+    <Compile Include="../src/Native.cs" />
   </ItemGroup>
 </Project>

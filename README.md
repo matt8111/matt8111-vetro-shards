@@ -5,12 +5,12 @@ Shards (plugins) for [Vetro](https://github.com/andrearicci93/vetro) on a rooted
 | Shard | What it does | Permission |
 |---|---|---|
 | [art-screensaver](plugins/art-screensaver) | When the screensaver starts, opens the Art Mode shortcut (or any app) instead | `exec` |
-| [doorbell-pip](plugins/doorbell-pip) | When Home Assistant reports a doorbell ring, shows the camera in a corner of the TV for 80 s with a ding-dong, only while the picture is on; Return closes it | `exec` |
+| [doorbell-pip](plugins/doorbell-pip) | When Home Assistant reports a doorbell ring, shows the camera in a corner of the TV for 80 s with a ding-dong, only while the picture is on; two quick replies with Up/Down and OK; Return closes it | `exec` |
 
 ## Install on the TV
 
 1. Download the bundle: open the `.vplugin` in [`dist/`](dist) ([`art-screensaver-1.0.0`](dist/art-screensaver-1.0.0.vplugin),
-   [`doorbell-pip-1.1.0`](dist/doorbell-pip-1.1.0.vplugin)) and choose **Download raw file**.
+   [`doorbell-pip-1.2.0`](dist/doorbell-pip-1.2.0.vplugin)) and choose **Download raw file**.
 2. In the Vetro dashboard, open **Vetro Shards** and turn on **Developer mode** (needed for any Shard that
    is not in Vetro's own list).
 3. Choose **Install from a file** and pick the `.vplugin`. It installs switched off.

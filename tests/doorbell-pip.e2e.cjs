@@ -74,7 +74,7 @@ const running = () => { try { const pid = +fs.readFileSync(RUN + '/overlay.pid',
     console.log('ok  second ring extends the same window, with a second ding-dong');
 
     r = await call('GET', 'state');
-    assert(r.body.tv.running === true && r.body.tv.overlayLog.length > 3);
+    assert(r.body.tv && r.body.tv.running === true && r.body.tv.overlayLog.length > 3, JSON.stringify(r.body.tv || r.body).slice(0, 400));
     console.log('ok  state sees it: ' + r.body.tv.overlayLog.slice(-1)[0]);
 
     r = await call('POST', 'dismiss', {}, H);

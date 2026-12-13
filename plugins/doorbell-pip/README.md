@@ -2,8 +2,8 @@
 
 When someone rings the doorbell, the doorbell camera's live picture appears in a corner of the TV. By default it sits in
 the top right, is 8 inches across, and stays for 80 seconds. It shows over whatever is on screen, including the HDMI
-inputs, and only while the TV picture is on. The TV plays a ding-dong when it appears. **Return** on the remote closes
-it.
+inputs, and only while the TV picture is on. The TV plays a ding-dong when it appears. Two quick replies sit under the
+picture: **Up/Down** chooses one and **OK** has the doorbell play it. **Return** on the remote closes the popup.
 
 Home Assistant tells the Shard about the ring. The Shard then starts a small program on the TV, which draws the window
 the same way Vetro draws its volume bar: an EFL window at the top notification level, which never takes the focus away
@@ -13,7 +13,7 @@ from the app underneath.
 
 **Now, before the doorbell arrives**
 
-1. Download [`dist/doorbell-pip-1.1.0.vplugin`](../../dist/doorbell-pip-1.1.0.vplugin) (choose **Download raw file**).
+1. Download [`dist/doorbell-pip-1.2.0.vplugin`](../../dist/doorbell-pip-1.2.0.vplugin) (choose **Download raw file**).
 2. In Vetro, open **Vetro Shards**, turn on **Developer mode**, choose **Install from a file** and pick the `.vplugin`.
    Then switch the Shard on.
 3. In the new **Doorbell** tab, enter the address of one of your current cameras, from go2rtc or Frigate. The tab lists
@@ -29,7 +29,10 @@ from the app underneath.
    - The first is a `rest_command`: add it to `configuration.yaml` and restart Home Assistant.
    - The second is the automation: create a new automation, choose ⋮ → **Edit in YAML**, paste it, and set `entity_id`
      to the doorbell's **Visitor** sensor (`binary_sensor.<name>_visitor`).
-4. Ring the doorbell with the TV on.
+4. Record two quick replies in the Reolink app. In the Doorbell tab's **Quick replies** card, type the two labels to show
+   on the TV and the Home Assistant address (`http://192.168.1.137:8123`), and save. Copy that card's YAML into a new
+   automation, then set the doorbell's **Play quick reply message** entity and the two replies' exact names.
+5. Ring the doorbell with the TV on. Press Down and OK to try a reply.
 
 If Vetro's pairing is on, Home Assistant can't reach the Shard through Vetro's own address (port 8099). In that case,
 set **Also listen on port** in the tab and copy the YAML again, since it changes to use that port.
@@ -49,7 +52,7 @@ in the tab.
 
 ## Setting it up
 
-1. **Install.** Download `dist/doorbell-pip-1.1.0.vplugin` (choose **Download raw file**). In Vetro, open Vetro Shards,
+1. **Install.** Download `dist/doorbell-pip-1.2.0.vplugin` (choose **Download raw file**). In Vetro, open Vetro Shards,
    turn on Developer mode, choose **Install from a file**, then switch the Shard on. A **Doorbell** tab appears.
 2. **Camera address.** In the Doorbell tab, enter an `http://` address that gives an MJPEG stream or a single JPEG:
    - **go2rtc** (built into Frigate, or the go2rtc add-on): `http://HOST:1984/api/stream.mjpeg?src=doorbell`
@@ -87,6 +90,8 @@ on the page follows that setting.
 | Only while the picture is on | on | |
 | Return closes the popup | on | |
 | Ding-dong volume | 70 | 0 turns it off. The TV's own volume applies too |
+| Reply 1, Reply 2 | empty | Labels shown on the TV, up to 40 characters. Both empty: no menu |
+| Home Assistant address | empty | Where the replies go, such as `http://192.168.1.137:8123`. Empty: no menu |
 
 ## Return on the remote
 
@@ -96,6 +101,21 @@ found that closing on the press let YouTube receive the rest of the key and leav
 the app as usual. Once the popup closes, Return works normally again.
 
 If Vetro's Remapper has a shortcut on Return and the remote interception is on, that shortcut gets the key first.
+
+## Quick replies
+
+With two replies set, a menu sits under the picture. **Up** and **Down** move between the replies and **OK** sends the
+one in focus. Holding OK, or pressing it again within 2 seconds, sends nothing more. The hint line under the menu then
+says "Sent: …" or why not.
+
+Sending posts `{"reply": "<label>", "index": <0 or 1>}` to Home Assistant's webhook
+`http://<Home Assistant>/api/webhook/tv-doorbell-reply-<12 hex>` (the id is made once, at the Shard's first start). The
+automation in the Quick replies card turns the index into one of the doorbell's own quick replies and selects it on the
+Reolink integration's **Play quick reply message** entity, which makes the doorbell play it. The labels on the TV and
+the reply names on the doorbell can differ: the automation's list maps one to the other, in order.
+
+While the popup is on screen it takes **Up**, **Down** and **OK** (and Return), the way Vetro's number pad takes its
+keys: the app underneath gets them again when the popup closes. Without replies, the popup takes only Return.
 
 ## The ding-dong
 
@@ -126,13 +146,13 @@ The Shard runs these commands through Vetro, as root:
 - the start of the program.
 
 The program runs as root too. It plays the ding-dong itself, or starts one of the players above to play it.
-It connects only to the camera address you enter. The Shard listens only on Vetro's address, plus the
+It connects only to the camera address you enter and, when you send a reply, to Home Assistant's webhook. The Shard listens only on Vetro's address, plus the
 optional port. Settings, the token and the last 30 rings are kept in the Shard's own `config.json`.
 
 ## Tested so far
 
 This has been tested on a desktop, with EFL (the graphics library the TV draws with) and a stand-in camera. The popup
-itself has run on an S99H; the ding-dong has not been heard on one yet. The
+itself and the ding-dong have run on an S99H; the quick-reply menu has not yet. The
 window, the keygrab and the way the program is started are all copied from what Vetro's launcher does on Samsung TVs.
 On the first test, keep the Doorbell tab open: the popup's log shows where the window went, whether Return was grabbed,
 and why there is no picture if there isn't one.

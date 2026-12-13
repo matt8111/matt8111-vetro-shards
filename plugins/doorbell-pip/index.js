@@ -1,7 +1,8 @@
 'use strict';
 // Doorbell Popup: when Home Assistant says the doorbell rang, the camera's picture appears in a small window in a corner of
 // the TV for a while (80 s by default), over whatever is on screen, HDMI inputs included, and only while the picture is on.
-// Return on the remote closes it, and the TV plays a ding-dong when it appears. Plain ES5: older TVs run Node 4.4.
+// Return on the remote closes it, and the TV plays a ding-dong when it appears. Up/Down and OK pick one of two quick
+// replies, sent to a Home Assistant webhook, which has the doorbell play it. Plain ES5: older TVs run Node 4.4.
 //
 // The window is drawn by a small .NET program (overlay/ in the repository), run with the TV's own /usr/bin/dotnet the way
 // Vetro runs its launcher: an EFL notification window at the top level, like Vetro's volume bar. A Shard bundle holds text
@@ -25,6 +26,8 @@ var SCREENS = ['1920x1080', 'reported', '3840x2160'];
 var URL_RE = /^http:\/\/[^\s'"`\\<>]{3,500}$/;
 var ASPECT_RE = /^(\d{1,2}(?:\.\d{1,3})?):(\d{1,2}(?:\.\d{1,3})?)$/;
 var TOKEN_RE = /^[0-9a-f]{32}$/;
+var HA_URL_RE = /^http:\/\/[A-Za-z0-9.\-]+(:\d{1,5})?$/;
+var WEBHOOK_RE = /^tv-doorbell-reply-[0-9a-f]{12}$/;
 var DEFAULTS = {
     armed: true,
     url: '',
@@ -43,6 +46,10 @@ var DEFAULTS = {
     onlyWhenOn: true,
     backCloses: true,
     chimeVolume: 70,
+    reply1: '',
+    reply2: '',
+    haUrl: '',
+    webhookId: '',
     port: 0,
     token: ''
 };
@@ -99,8 +106,24 @@ function settings(src, strict) {
     if (src.screen != null) { if (SCREENS.indexOf(src.screen) >= 0) out.screen = src.screen; else fail('Screen layout: ' + SCREENS.join(', ')); }
     if (src.fit != null) { if (src.fit === 'cover' || src.fit === 'contain') out.fit = src.fit; else fail('Fit: cover or contain'); }
     if (src.token != null) { if (TOKEN_RE.test(String(src.token))) out.token = String(src.token); else fail('Bad token'); }
+    ['reply1', 'reply2'].forEach(function (k, i) {
+        if (src[k] == null) return;
+        var r = String(src[k]).replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+        if (r.length <= 40) out[k] = r; else fail('Reply ' + (i + 1) + ' is at most 40 characters');
+    });
+    if (src.haUrl != null) {
+        var h = String(src.haUrl).trim().replace(/\/+$/, '');
+        if (h === '' || HA_URL_RE.test(h)) out.haUrl = h;
+        else fail('Home Assistant address: http://, the address and the port, such as http://192.168.1.137:8123');
+    }
+    if (src.webhookId != null) { if (WEBHOOK_RE.test(String(src.webhookId))) out.webhookId = String(src.webhookId); else fail('Bad webhook id'); }
     return out;
 }
+
+function replies(c) { return [c.reply1, c.reply2].filter(function (r) { return !!r; }); }
+function replyUrl(c) { return c.haUrl && c.webhookId ? c.haUrl + '/api/webhook/' + c.webhookId : ''; }
+function menuRows(c) { return replyUrl(c) ? replies(c).length : 0; }
+function menuHeight1080(rows) { return rows <= 0 ? 0 : 10 + rows * 38 + (rows - 1) * 6 + 26 + 4; }
 
 // Where the popup goes, as the program computes it (overlay/src/Geometry.cs), for the page.
 function layout(c) {
@@ -108,13 +131,13 @@ function layout(c) {
     var m = ASPECT_RE.exec(c.aspect) || [0, 4, 3], aspect = +m[1] / +m[2];
     var scale = sh / 1080, ppi = Math.sqrt(sw * sw + sh * sh) / c.tvInches;
     var diag = c.inches * ppi, vw = diag * aspect / Math.sqrt(aspect * aspect + 1), vh = vw / aspect;
-    var pad = Math.max(2, Math.round(4 * scale)), margin = Math.round(c.margin * scale);
-    var fit = Math.min(1, Math.min((sw * 0.9 - 2 * pad) / vw, (sh * 0.9 - 2 * pad) / vh));
-    var w = Math.round(vw * fit), h = Math.round(vh * fit), ww = w + 2 * pad, wh = h + 2 * pad;
+    var pad = Math.max(2, Math.round(4 * scale)), margin = Math.round(c.margin * scale), menuH = Math.round(menuHeight1080(menuRows(c)) * scale);
+    var fit = Math.min(1, Math.min((sw * 0.9 - 2 * pad) / vw, (sh * 0.9 - 2 * pad - menuH) / vh));
+    var w = Math.round(vw * fit), h = Math.round(vh * fit), ww = w + 2 * pad, wh = h + 2 * pad + menuH;
     var right = !/left$/.test(c.corner), bottom = /^bottom/.test(c.corner);
     var x = right ? sw - margin - ww : margin, y = bottom ? sh - margin - wh : margin;
     x = Math.max(0, Math.min(sw - ww, x + c.nudgeX)); y = Math.max(0, Math.min(sh - wh, y + c.nudgeY));
-    return { screenW: sw, screenH: sh, picW: w, picH: h, winW: ww, winH: wh, x: x, y: y,
+    return { screenW: sw, screenH: sh, picW: w, picH: h, winW: ww, winH: wh, x: x, y: y, menuH: menuH,
         inW: Math.round(w / ppi * 10) / 10, inH: Math.round(h / ppi * 10) / 10, shareOfWidth: Math.round(ww / sw * 100) };
 }
 
@@ -136,11 +159,15 @@ function overlayArgs(c, seconds) {
     if (c.screen !== '1920x1080') a.push('--screen', c.screen);
     if (!c.backCloses) a.push('--no-back');
     a.push('--chime-volume', String(c.chimeVolume));
+    var url = replyUrl(c);
+    if (url) replies(c).forEach(function (r) { a.push('--reply', r); });
+    if (url && replies(c).length) a.push('--reply-url', url);
     return a;
 }
 
+// /proc/<pid>/cmdline is read through tr (as Vetro reads it): some greps see a /proc file as empty.
 var RUNNING = 'pid=$(cat ' + PID + ' 2>/dev/null); ' +
-    'if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && grep -q ' + NAME + ' "/proc/$pid/cmdline" 2>/dev/null; then R=1; else R=0; fi';
+    'if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && tr "\\000" " " < "/proc/$pid/cmdline" 2>/dev/null | grep -q ' + NAME + '; then R=1; else R=0; fi';
 
 // Sets the closing time; starts the program unless it is already on screen (then the new time extends it), or was started
 // less than 6 s ago and has not written its pid yet (then it reads the new time when it starts). A popup that was closed
@@ -266,6 +293,7 @@ module.exports = function (ctx, deps) {
         log = Array.isArray(c.log) ? c.log.slice(-MAX_LOG) : [];
         rings = typeof c.rings === 'number' ? c.rings : 0;
         if (!cfg.token) { cfg.token = crypto.randomBytes(16).toString('hex'); save(); }
+        if (!cfg.webhookId) { cfg.webhookId = 'tv-doorbell-reply-' + crypto.randomBytes(6).toString('hex'); save(); }
     }
     function save() {
         var c = clone(cfg);
@@ -420,7 +448,7 @@ module.exports = function (ctx, deps) {
                     if (err) return json(res, { ok: false, error: err.message }, 400);
                     if (sub === 'settings') {
                         var merged = clone(cfg);
-                        Object.keys(p).forEach(function (k) { if (k !== 'token') merged[k] = p[k]; });
+                        Object.keys(p).forEach(function (k) { if (k !== 'token' && k !== 'webhookId') merged[k] = p[k]; });
                         var fresh;
                         try { fresh = settings(merged, true); } catch (e) { return json(res, { ok: false, error: e.message }, 400); }
                         var portChanged = fresh.port !== cfg.port;
@@ -433,7 +461,7 @@ module.exports = function (ctx, deps) {
                     if (sub === 'new-token') { cfg.token = crypto.randomBytes(16).toString('hex'); save(); return json(res, state(null)); }
                     if (sub === 'clear-log') { log = []; rings = 0; save(); return json(res, state(null)); }
                     if (sub === 'reset') {
-                        var keep = { token: cfg.token, url: cfg.url, title: cfg.title };
+                        var keep = { token: cfg.token, url: cfg.url, title: cfg.title, reply1: cfg.reply1, reply2: cfg.reply2, haUrl: cfg.haUrl, webhookId: cfg.webhookId };
                         cfg = settings(keep, false);
                         save(); listen();
                         return json(res, state(null));
@@ -451,6 +479,6 @@ module.exports = function (ctx, deps) {
 };
 
 // For the tests in this repository; the host only calls the factory.
-module.exports.internals = { settings: settings, layout: layout, overlayArgs: overlayArgs, showScript: showScript, closeScript: closeScript,
+module.exports.internals = { settings: settings, layout: layout, overlayArgs: overlayArgs, replyUrl: replyUrl, menuRows: menuRows, showScript: showScript, closeScript: closeScript,
     probeScript: probeScript, parseProbe: parseProbe, parseShow: parseShow, decodePower: decodePower, sameToken: sameToken, tokenOf: tokenOf,
     q: q, DEFAULTS: DEFAULTS };

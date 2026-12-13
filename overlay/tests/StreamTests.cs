@@ -94,7 +94,8 @@ internal static class StreamTests
         File.WriteAllText(Path.Combine(bin, "aplay"), "#!/bin/sh\nfor a; do f=$a; done\ncp \"$f\" " + run + "/played.wav\necho \"$@\" > " + run + "/args\n");
         foreach (string f in new[] { "paplay", "aplay" }) System.Diagnostics.Process.Start("chmod", "+x " + Path.Combine(bin, f)).WaitForExit();
         string oldPath = Environment.GetEnvironmentVariable("PATH");
-        Environment.SetEnvironmentVariable("PATH", bin + ":" + oldPath);
+        // libc's system() runs the players: the stand-ins go on the native PATH (setenv), which .NET's own setter does not reach.
+        Doorbell.Native.Libc.setenv("PATH", bin + ":" + oldPath, 1);
         var chimeLog = new List<string>();
         Chime.Play(70, run, m => chimeLog.Add(m));
         Check("ding-dong: audio-io missing here, so it falls back (" + string.Join(" | ", chimeLog) + ")",
@@ -104,12 +105,42 @@ internal static class StreamTests
         chimeLog.Clear(); File.Delete(Path.Combine(run, "played.wav"));
         Chime.Play(70, run, m => chimeLog.Add(m));
         Check("ding-dong: the next time goes straight to what worked, quietly", chimeLog.Count == 0 && File.Exists(Path.Combine(run, "played.wav")));
-        Environment.SetEnvironmentVariable("PATH", oldPath);
+        Doorbell.Native.Libc.setenv("PATH", oldPath, 1);
         string script = Chime.PlayerScript("/tmp/it's.wav", "/tmp/rc", null);
         Check("ding-dong: the player script tries paplay, aplay, gst-launch-1.0, then says none", script.IndexOf("paplay '/tmp/it'\\''s.wav'") > 0 &&
             script.IndexOf("aplay -q") > script.IndexOf("paplay") && script.IndexOf("gst-launch-1.0 -q") > script.IndexOf("aplay -q") && script.Contains("echo none > '/tmp/rc'"));
         Check("ding-dong: only the player that worked, next time", !Chime.PlayerScript("/a.wav", "/rc", "aplay").Contains("paplay"));
         System.Diagnostics.Process.Start("sh", "-n -c \"" + script.Replace("\"", "\\\"").Replace("$", "\\$") + "\"").WaitForExit();
+
+        // The reply menu.
+        var menu = new ReplyMenu(2);
+        int send;
+        Check("menu: Up at the top stays, Down moves", menu.Down("Up", 0, out send) && menu.Focus == 0 && menu.Down("Down", 0, out send) && menu.Focus == 1 &&
+            menu.Down("Down", 0, out send) && menu.Focus == 1 && send == -1);
+        Check("menu: OK sends the focused reply", menu.Down("Return", 10, out send) && send == 1);
+        Check("menu: holding OK sends once", menu.Down("Return", 10.2, out send) && send == -1);
+        menu.Up("Return");
+        Check("menu: OK again within 2 s sends nothing", menu.Down("Return", 11, out send) && send == -1);
+        menu.Up("Return");
+        Check("menu: after 2 s it sends again", menu.Down("KP_Enter", 12.5, out send) && send == 1);
+        Check("menu: Back and other keys are not its own", !menu.Down("XF86Back", 20, out send) && !menu.Down("Left", 20, out send));
+        Check("menu: no replies, no keys", !new ReplyMenu(0).Down("Return", 0, out send) && !new ReplyMenu(0).Down("Up", 0, out send));
+        Check("reply JSON is escaped", ReplySender.Json("Say \"hi\"\\ok", 1) == "{\"reply\":\"Say \\\"hi\\\"\\\\ok\",\"index\":1}");
+        string hook = "/tmp/fake_webhook_" + port + ".jsonl";
+        try { File.Delete(hook); } catch (Exception) { }
+        string why = ReplySender.Post("http://127.0.0.1:" + port + "/webhook/tv-doorbell-reply-abc", "Leave it at the door", 1);
+        string got = File.Exists(hook) ? File.ReadAllText(hook).Trim() : "";
+        Check("reply posted to the webhook: " + got, why == null && got == "/webhook/tv-doorbell-reply-abc {\"reply\":\"Leave it at the door\",\"index\":1}");
+        Check("reply: Home Assistant error is reported", ReplySender.Post("http://127.0.0.1:" + port + "/webhook/fail", "x", 0) == "HTTP 500 Internal Server Error");
+        Check("reply: nothing listening is reported", ReplySender.Post("http://127.0.0.1:1/api/webhook/x", "x", 0) == "connection refused");
+        Check("reply: https refused", ReplySender.Post("https://ha/api/webhook/x", "x", 0).Contains("https is not supported"));
+        var lm = Layout.Compute(1920, 1080, 55, 24, 4.0 / 3, "top-right", 48, 0, 0, 2);
+        var l0 = Layout.Compute(1920, 1080, 55, 24, 4.0 / 3, "top-right", 48, 0, 0, 0);
+        Console.WriteLine("    layout 24\" with 2 replies: window " + lm.Window + " picture " + lm.Video.W + "x" + lm.Video.H + " menu " + lm.Menu);
+        Check("menu: the window grows under the picture, the picture keeps its size", lm.Video.W == l0.Video.W && lm.Video.H == l0.Video.H &&
+            lm.Window.H == l0.Window.H + Layout.MenuHeight1080(2) && lm.Menu.Y == lm.Video.Y + lm.Video.H && lm.Window.Y == 48);
+        var lb2 = Layout.Compute(1920, 1080, 55, 24, 4.0 / 3, "bottom-right", 48, 0, 0, 2);
+        Check("menu: a bottom corner keeps the whole window on screen", lb2.Window.Y + lb2.Window.H == 1080 - 48);
 
         Console.WriteLine(_fails == 0 ? "\nall stream tests passed" : "\n" + _fails + " FAILED");
         return _fails == 0 ? 0 : 1;

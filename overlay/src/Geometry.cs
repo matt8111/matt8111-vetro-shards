@@ -16,6 +16,7 @@ namespace Doorbell
     {
         public Rect Window;      // on screen
         public Rect Video;       // inside the window
+        public Rect Menu;        // inside the window, under the picture (empty without replies)
         public int Radius;       // outer corner radius
         public int Pad;          // frame around the picture
         public double Scale;     // screen height / 1080
@@ -26,8 +27,12 @@ namespace Doorbell
         /// <param name="aspect">Picture width / height (4:3 = 1.333).</param>
         /// <param name="corner">top-right, top-left, bottom-right or bottom-left.</param>
         /// <param name="margin">Gap to the screen edges, in 1080-line pixels.</param>
+        /// <summary>The reply menu's height for <paramref name="rows"/> replies, in 1080-line pixels: a row each, a gap between,
+        /// a hint line, padding. 0 without replies.</summary>
+        public static int MenuHeight1080(int rows) { return rows <= 0 ? 0 : 10 + rows * 38 + (rows - 1) * 6 + 26 + 4; }
+
         public static Layout Compute(int screenW, int screenH, double tvInches, double pictureInches, double aspect,
-            string corner, int margin, int nudgeX, int nudgeY)
+            string corner, int margin, int nudgeX, int nudgeY, int menuRows = 0)
         {
             if (screenW < 320 || screenH < 240) { screenW = 1920; screenH = 1080; }
             if (!(tvInches >= 10 && tvInches <= 150)) tvInches = 55;
@@ -41,10 +46,11 @@ namespace Doorbell
             l.Pad = Math.Max(2, (int)Math.Round(4 * l.Scale));
             l.Radius = Math.Max(6, (int)Math.Round(14 * l.Scale));
             int m = (int)Math.Round(Math.Max(0, Math.Min(400, margin)) * l.Scale);
-            // Never wider or taller than 90% of the screen.
-            double fit = Math.Min(1.0, Math.Min((screenW * 0.9 - 2 * l.Pad) / vw, (screenH * 0.9 - 2 * l.Pad) / vh));
+            int menuH = (int)Math.Round(MenuHeight1080(menuRows) * l.Scale);
+            // Never wider or taller than 90% of the screen (the menu included).
+            double fit = Math.Min(1.0, Math.Min((screenW * 0.9 - 2 * l.Pad) / vw, (screenH * 0.9 - 2 * l.Pad - menuH) / vh));
             int w = (int)Math.Round(vw * fit), h = (int)Math.Round(vh * fit);
-            int ww = w + 2 * l.Pad, wh = h + 2 * l.Pad;
+            int ww = w + 2 * l.Pad, wh = h + 2 * l.Pad + menuH;
             string c = (corner ?? "top-right").ToLowerInvariant();
             bool right = !c.EndsWith("left"), bottom = c.StartsWith("bottom");
             int x = right ? screenW - m - ww : m, y = bottom ? screenH - m - wh : m;
@@ -52,6 +58,7 @@ namespace Doorbell
             y = Clamp(y + nudgeY, 0, Math.Max(0, screenH - wh));
             l.Window = new Rect(x, y, ww, wh);
             l.Video = new Rect(l.Pad, l.Pad, w, h);
+            l.Menu = new Rect(l.Pad, l.Pad + h, w, menuH);
             return l;
         }
 

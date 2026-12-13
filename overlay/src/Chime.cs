@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -106,17 +105,15 @@ namespace Doorbell
             string wav = Path.Combine(runDir, "chime.wav"), rc = Path.Combine(runDir, "chime.rc");
             File.WriteAllBytes(wav, Wav(pcm));
             try { File.Delete(rc); } catch (Exception) { }
-            // EFL reaps the window's child processes itself (ecore's SIGCHLD handler), so .NET never learns when one ends: the
-            // script writes which player worked into a file instead, and nothing here waits on the process.
-            var psi = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
-            psi.ArgumentList.Add("-c");
-            psi.ArgumentList.Add(PlayerScript(wav, rc, _way != null && _way != "audio-io" ? _way : null));
-            using (Process.Start(psi)) { }
+            // libc's system(), not .NET's Process: EFL reaps the window's child processes itself (ecore's SIGCHLD handler), and
+            // .NET's own child bookkeeping does not survive that. The script writes which player worked into a file; system()'s
+            // return value is not used (it is -1 when EFL reaped the shell first).
+            Native.Libc.system(PlayerScript(wav, rc, _way != null && _way != "audio-io" ? _way : null));
             string got = null;
-            for (int i = 0; i < 100 && got == null; i++)
+            for (int i = 0; i < 20 && got == null; i++)
             {
-                Thread.Sleep(100);
                 try { if (File.Exists(rc)) got = File.ReadAllText(rc).Trim(); } catch (Exception) { }
+                if (got == null) Thread.Sleep(100);
             }
             if (got != null && got != "none" && got.Length > 0)
             {
@@ -124,7 +121,7 @@ namespace Doorbell
                 _way = got;
                 return;
             }
-            log(got == null ? "ding-dong: the players did not answer within 10 s" : "ding-dong: no way to play sound worked (audio-io, paplay, aplay, gst-launch-1.0)");
+            log(got == null ? "ding-dong: the players gave no answer" : "ding-dong: no way to play sound worked (audio-io, paplay, aplay, gst-launch-1.0)");
             _way = null;
         }
 

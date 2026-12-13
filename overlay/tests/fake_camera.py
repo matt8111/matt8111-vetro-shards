@@ -31,7 +31,15 @@ def handle(conn):
         h = {k.lower(): v.strip() for k, v in (x.split(':', 1) for x in hdrs if ':' in x)}
         send = conn.sendall
 
-        if path.startswith('/live'):                    # endless, for looking at the window
+        if path.startswith('/webhook/'):              # Home Assistant's webhook: note the body, answer 200 (or 500 for /webhook/fail)
+            n = int(h.get('content-length', '0'))
+            body = data.split(b'\r\n\r\n', 1)[1]
+            while len(body) < n:
+                body += conn.recv(4096)
+            with open('/tmp/fake_webhook_%d.jsonl' % PORT, 'ab') as f:
+                f.write(path.encode() + b' ' + body + b'\n')
+            send(b'HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n' if path.startswith('/webhook/fail') else b'HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n')
+        elif path.startswith('/live'):                    # endless, for looking at the window
             send(b'HTTP/1.0 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\n\r\n')
             for f in frames():
                 send(b'--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n' % len(f) + f + b'\r\n')

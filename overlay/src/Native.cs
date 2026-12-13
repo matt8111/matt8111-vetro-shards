@@ -96,5 +96,6 @@ namespace Doorbell.Native
         [DllImport(C)] public static extern uint getuid();
         [DllImport(C)] public static extern int getpid();
         [DllImport(C, SetLastError = true)] public static extern int kill(int pid, int sig);
+        [DllImport(C)] public static extern int system(string command);
     }
 }

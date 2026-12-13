@@ -65,7 +65,7 @@
       <tr><td>Last ring</td><td id="last">…</td></tr>
       <tr><td>Program</td><td id="prog">…</td></tr>
     </table>
-    <div class="mute" style="margin-top:8px">The test button ignores "only while the picture is on" and "paused", so you can try it at any time. It plays the ding-dong too. Return on the remote closes the popup.</div>
+    <div class="mute" style="margin-top:8px">The test button ignores "only while the picture is on" and "paused", so you can try it at any time. It plays the ding-dong and shows the reply menu too. Return on the remote closes the popup.</div>
   </section>
 
   <section class="card">
@@ -118,6 +118,21 @@
   </section>
 
   <section class="card">
+    <h2>Quick replies</h2>
+    <div class="mute">Shown under the picture. On the remote, Up/Down chooses and OK sends: Home Assistant then has the doorbell play that reply. While the popup is up it takes Up, Down and OK from the app underneath. Leave both empty for no menu.</div>
+    <div class="row">
+      <div><label class="f" for="reply1">Reply 1</label><input type="text" id="reply1" maxlength="40" placeholder="Coming!"></div>
+      <div><label class="f" for="reply2">Reply 2</label><input type="text" id="reply2" maxlength="40" placeholder="Please leave it at the door"></div>
+    </div>
+    <label class="f" for="haUrl">Home Assistant address</label>
+    <input type="text" id="haUrl" placeholder="http://192.168.1.137:8123" spellcheck="false" autocomplete="off">
+    <div class="row" style="margin-top:12px"><button id="save3" class="pri" style="flex:0 0 auto">Save</button><span></span></div>
+    <div class="msg" id="msg4"></div>
+    <div class="mute" style="margin-top:6px">Then, in Home Assistant: New automation → ⋮ → Edit in YAML, paste this, and set the doorbell's <b>Play quick reply message</b> entity and its replies' exact names (Developer tools → States shows them):</div>
+    <textarea id="yamlReply" rows="20" wrap="off" readonly style="margin-top:6px"></textarea>
+  </section>
+
+  <section class="card">
     <h2>Home Assistant</h2>
     <div class="mute">1. Add this to <code>configuration.yaml</code> and restart Home Assistant (or reload "REST commands" when that is offered):</div>
     <textarea id="yamlRest" rows="13" wrap="off" readonly style="margin-top:6px"></textarea>
@@ -158,7 +173,7 @@
   }
   function msg(id, text, cls) { var el = $(id); el.textContent = text || ''; el.className = 'msg ' + (cls || ''); }
 
-  var FIELDS = ['url', 'title', 'interval', 'seconds', 'inches', 'tvInches', 'corner', 'aspect', 'fit', 'margin', 'nudgeX', 'nudgeY', 'screen', 'chimeVolume'];
+  var FIELDS = ['url', 'title', 'interval', 'seconds', 'inches', 'tvInches', 'corner', 'aspect', 'fit', 'margin', 'nudgeX', 'nudgeY', 'screen', 'chimeVolume', 'reply1', 'reply2', 'haUrl'];
   var KEYS = { interval: 'intervalMs' };
   function key(f) { return KEYS[f] || f; }
 
@@ -215,6 +230,28 @@
       'actions:\n' +
       '  - action: rest_command.tv_doorbell_popup\n' +
       'mode: single\n';
+    var rs = [s.reply1, s.reply2].filter(function (r) { return !!r; });
+    $('yamlReply').value =
+      'alias: Doorbell reply from the TV\n' +
+      'description: Plays the quick reply chosen on the TV popup through the doorbell\n' +
+      'triggers:\n' +
+      '  - trigger: webhook\n' +
+      '    webhook_id: ' + s.webhookId + '\n' +
+      '    allowed_methods:\n' +
+      '      - POST\n' +
+      '    local_only: true\n' +
+      'variables:\n' +
+      '  # One line per reply on the TV, in the same order: the doorbell\'s quick reply,\n' +
+      '  # exactly as Home Assistant lists it in the entity\'s options\n' +
+      '  replies:\n' +
+      (rs.length ? rs : ['REPLY 1', 'REPLY 2']).map(function (r) { return '    - "' + r.replace(/"/g, '\\"') + '"\n'; }).join('') +
+      'actions:\n' +
+      '  - action: select.select_option\n' +
+      '    target:\n' +
+      '      entity_id: select.front_door_play_quick_reply_message\n' +
+      '    data:\n' +
+      '      option: "{{ replies[trigger.json.index | int(0)] }}"\n' +
+      'mode: single\n';
     $('portTxt').textContent = s.port ? (S && S.listener.listening ? 'Listening on port ' + s.port + ': the YAML above uses it.' :
       'Port ' + s.port + ' is not listening' + (S && S.listener.error ? ': ' + S.listener.error : '') + '.') :
       'Port off: Home Assistant calls Vetro\'s own address (port 8099). If Vetro\'s pairing is on, set a port here instead.';
@@ -228,7 +265,7 @@
     pop.style.height = (L.winH / L.screenH * 100) + '%';
     $('tvLbl').textContent = s.tvInches + '" TV';
     $('sizeTxt').textContent = 'Picture ' + L.picW + ' × ' + L.picH + ' px of ' + L.screenW + ' × ' + L.screenH + ', about ' + L.inW + ' × ' + L.inH +
-      ' in on the screen (' + L.shareOfWidth + '% of its width).';
+      ' in on the screen (' + L.shareOfWidth + '% of its width)' + (L.winH > L.picH + 12 ? ', with the reply menu under it.' : '.');
   }
 
   function render(st) {
@@ -265,6 +302,7 @@
   }
   $('save1').onclick = function () { save('msg1', formValues()); };
   $('save2').onclick = function () { save('msg2', formValues()); };
+  $('save3').onclick = function () { save('msg4', formValues()); };
   $('savePort').onclick = function () { var v = $('port').value; save('msg3', { port: v === '' ? 0 : Number(v) }); };
   $('reset').onclick = function () { post('reset', {}).then(function (st) { formDone = false; render(st); msg('msg2', 'Back to the defaults (address and title kept).', 'on'); }, function (e) { msg('msg2', e.message, 'bad'); }); };
   $('newToken').onclick = function () {
@@ -280,7 +318,7 @@
   $('close').onclick = function () { post('close', {}).then(function (st) { render(st); msg('topMsg', st.result.reason || 'Closed.', 'on'); setTimeout(refresh, 800); }, function (e) { msg('topMsg', e.message, 'bad'); }); };
   $('clearLog').onclick = function () { post('clear-log', {}).then(render); };
   $('host').oninput = function () { hostTouched = true; if (S) yaml(S.settings); };
-  ['yamlRest', 'yamlAuto'].forEach(function (id) { $(id).onfocus = function () { this.select(); }; });
+  ['yamlRest', 'yamlAuto', 'yamlReply'].forEach(function (id) { $(id).onfocus = function () { this.select(); }; });
   Array.prototype.forEach.call(document.querySelectorAll('[data-ex]'), function (b) {
     b.onclick = function () { $('url').value = b.getAttribute('data-ex'); $('url').focus(); msg('msg1', 'Replace the capitals with your own values, then Save.', 'warn'); };
   });
@@ -296,7 +334,8 @@
       if (!(s.inches > 0 && s.tvInches > 0 && a > 0)) return;
       var sc = sh / 1080, ppi = Math.sqrt(sw * sw + sh * sh) / s.tvInches, vw = s.inches * ppi * a / Math.sqrt(a * a + 1), vh = vw / a;
       var pad = Math.max(2, Math.round(4 * sc)), mg = Math.round((s.margin || 0) * sc), w = Math.round(vw), h = Math.round(vh);
-      var ww = w + 2 * pad, wh = h + 2 * pad, right = !/left$/.test(s.corner), bottom = /^bottom/.test(s.corner);
+      var rows = s.haUrl ? (s.reply1 ? 1 : 0) + (s.reply2 ? 1 : 0) : 0, menuH = rows ? Math.round((10 + rows * 38 + (rows - 1) * 6 + 30) * sc) : 0;
+      var ww = w + 2 * pad, wh = h + 2 * pad + menuH, right = !/left$/.test(s.corner), bottom = /^bottom/.test(s.corner);
       var x = Math.max(0, Math.min(sw - ww, (right ? sw - mg - ww : mg) + (s.nudgeX || 0))), y = Math.max(0, Math.min(sh - wh, (bottom ? sh - mg - wh : mg) + (s.nudgeY || 0)));
       drawTv({ screenW: sw, screenH: sh, picW: w, picH: h, winW: ww, winH: wh, x: x, y: y, inW: Math.round(w / ppi * 10) / 10, inH: Math.round(h / ppi * 10) / 10, shareOfWidth: Math.round(ww / sw * 100) }, s);
     });
