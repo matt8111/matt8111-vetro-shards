@@ -13,6 +13,18 @@
       ],
       "url": "dist/art-screensaver-1.0.0.vplugin",
       "sha256": "b6b5653e60495c9b14dc0785db386aa02326510af9535defb431c123f2917fbf"
+    },
+    {
+      "id": "doorbell-pip",
+      "name": "Doorbell Popup",
+      "version": "1.0.0",
+      "author": "matt8111",
+      "description": "When Home Assistant reports a doorbell ring, shows the camera in a corner of the TV for 80 s, only while the picture is on. Return closes it.",
+      "permissions": [
+        "exec"
+      ],
+      "url": "dist/doorbell-pip-1.0.0.vplugin",
+      "sha256": "ca7cf83244b8616327b5d0a3ae2dd2f502c1c731cd7a506de81202b7fb773772"
     }
   ]
 }

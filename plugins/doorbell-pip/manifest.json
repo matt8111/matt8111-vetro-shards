@@ -1,0 +1,11 @@
+{
+  "id": "doorbell-pip",
+  "name": "Doorbell Popup",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "permissions": ["exec"],
+  "author": "matt8111",
+  "description": "When Home Assistant reports a doorbell ring, shows the camera in a corner of the TV for 80 s, only while the picture is on. Return closes it.",
+  "main": "index.js",
+  "ui": { "label": "Doorbell" }
+}

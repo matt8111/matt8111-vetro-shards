@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests of the overlay picture reader and layout, run on a desktop with fake_camera.py: see the README. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/FrameSource.cs" />
+    <Compile Include="../src/Geometry.cs" />
+    <Compile Include="../src/BackKey.cs" />
+  </ItemGroup>
+</Project>

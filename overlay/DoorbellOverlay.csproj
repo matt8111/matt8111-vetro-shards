@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The doorbell picture-in-picture window for the doorbell-pip Shard. Built like Vetro's own launcher
+       (andrearicci93/vetro dock/Launcher.csproj): netcoreapp3.1, run by the TV's /usr/bin/dotnet, EFL through P/Invoke. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>netcoreapp3.1</TargetFramework>
+    <AssemblyName>vetro-doorbell</AssemblyName>
+    <RootNamespace>Doorbell</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <TieredCompilation>true</TieredCompilation>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The TV's runtime is .NET Core 3.1 on the models Vetro was tried on; a newer one is used when that is all there is. -->
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tests/**;bin/**;obj/**" />
+  </ItemGroup>
+</Project>

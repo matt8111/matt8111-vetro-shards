@@ -1,2 +1,6 @@
 node_modules/
 config.json
+overlay/bin/
+overlay/obj/
+overlay/tests/bin/
+overlay/tests/obj/
