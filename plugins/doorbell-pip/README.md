@@ -8,6 +8,34 @@ Home Assistant tells the Shard about the ring. The Shard then starts a small pro
 the same way Vetro draws its volume bar: an EFL window at the top notification level, which never takes the focus away
 from the app underneath.
 
+## Quick start
+
+**Now, before the doorbell arrives**
+
+1. Download [`dist/doorbell-pip-1.0.0.vplugin`](../../dist/doorbell-pip-1.0.0.vplugin) (choose **Download raw file**).
+2. In Vetro, open **Vetro Shards**, turn on **Developer mode**, choose **Install from a file** and pick the `.vplugin`.
+   Then switch the Shard on.
+3. In the new **Doorbell** tab, enter the address of one of your current cameras, from go2rtc or Frigate. The tab lists
+   example addresses. Then press **Show test popup**: the camera should appear in the top right of the TV. Press Return
+   on the remote to close it.
+
+**When the doorbell arrives**
+
+1. Add it to Home Assistant with the Reolink integration.
+2. In the Doorbell tab, enter the doorbell's camera address. It can come from go2rtc, from Frigate, or straight from the
+   doorbell. Save, then try **Show test popup** again.
+3. Copy the two YAML blocks from the tab. Both already contain the TV's address and the token.
+   - The first is a `rest_command`: add it to `configuration.yaml` and restart Home Assistant.
+   - The second is the automation: create a new automation, choose ⋮ → **Edit in YAML**, paste it, and set `entity_id`
+     to the doorbell's **Visitor** sensor (`binary_sensor.<name>_visitor`).
+4. Ring the doorbell with the TV on.
+
+If Vetro's pairing is on, Home Assistant can't reach the Shard through Vetro's own address (port 8099). In that case,
+set **Also listen on port** in the tab and copy the YAML again, since it changes to use that port.
+
+8" on a 55" TV is small: about 6.4 × 4.8 inches, or 14% of the screen's width. The size, time and corner are settings
+in the tab.
+
 ## What happens on a ring
 
 1. Home Assistant calls `POST http://<tv>:8099/plugins/doorbell-pip/api/ring` with the header `X-Doorbell-Token`.
