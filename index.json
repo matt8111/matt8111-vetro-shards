@@ -25,6 +25,18 @@
       ],
       "url": "dist/doorbell-pip-1.2.0.vplugin",
       "sha256": "147a1b28fa9e3ae85b1e1d403f80a3447b65b3e09980877a03a90cd00981e76d"
+    },
+    {
+      "id": "startup-wallpaper",
+      "name": "Startup Wallpaper",
+      "version": "1.1.0",
+      "author": "matt8111",
+      "description": "Shows your picture with the Vetro launcher over it (or opens an app of your choice) each time the TV is powered on. Talks to no host.",
+      "permissions": [
+        "exec"
+      ],
+      "url": "dist/startup-wallpaper-1.1.0.vplugin",
+      "sha256": "6126625a46ae383cf3b8c9c3670d3f0acc25da59a1c388fde1c60a9beac03674"
     }
   ]
 }

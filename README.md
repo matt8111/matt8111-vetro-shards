@@ -6,11 +6,12 @@ Shards (plugins) for [Vetro](https://github.com/andrearicci93/vetro) on a rooted
 |---|---|---|
 | [art-screensaver](plugins/art-screensaver) | When the screensaver starts, opens the Art Mode shortcut (or any app) instead | `exec` |
 | [doorbell-pip](plugins/doorbell-pip) | When Home Assistant reports a doorbell ring, shows the camera in a corner of the TV for 80 s with a ding-dong, only while the picture is on; two quick replies with Up/Down and OK; Return closes it | `exec` |
+| [startup-wallpaper](plugins/startup-wallpaper) | Shows your picture full screen with the Vetro launcher over it (or opens an app) each time the TV is powered on; needs the small app [`StartupWallpaper.wgt`](dist/StartupWallpaper.wgt) | `exec` |
 
 ## Install on the TV
 
 1. Download the bundle: open the `.vplugin` in [`dist/`](dist) ([`art-screensaver-1.0.0`](dist/art-screensaver-1.0.0.vplugin),
-   [`doorbell-pip-1.2.0`](dist/doorbell-pip-1.2.0.vplugin)) and choose **Download raw file**.
+   [`doorbell-pip-1.2.0`](dist/doorbell-pip-1.2.0.vplugin), [`startup-wallpaper-1.1.0`](dist/startup-wallpaper-1.1.0.vplugin)) and choose **Download raw file**.
 2. In the Vetro dashboard, open **Vetro Shards** and turn on **Developer mode** (needed for any Shard that
    is not in Vetro's own list).
 3. Choose **Install from a file** and pick the `.vplugin`. It installs switched off.
@@ -30,6 +31,8 @@ there instead, but the file install above is the simple route.
 ```
 node tests/art-screensaver.test.cjs   # simulated TV; add `npm i acorn` for the ES5 check
 node tests/doorbell-pip.test.cjs      # simulated TV
+node tests/startup-wallpaper.test.cjs # simulated TV, about 2 minutes
+(cd wallpaper-app && zip -X ../dist/StartupWallpaper.wgt config.xml index.html icon.png)   # unsigned app
 node scripts/pack.cjs                 # rebuilds dist/ and index.json
 ```
 

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, user-scalable=no">
+<title>Startup Wallpaper</title>
+<style>
+  html, body { margin:0; height:100%; background:#000; overflow:hidden; }
+  #pic { position:absolute; left:0; top:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .5s ease-out; }
+  #pic.on { opacity:1; }
+  #hint { position:absolute; left:0; right:0; top:44%; text-align:center; color:#c9c9d0; font:36px/1.5 "SamsungOneUI",sans-serif; display:none; }
+</style>
+</head>
+<body>
+<img id="pic" alt="">
+<div id="hint">Choose a picture in the Vetro dashboard, under Startup Wallpaper</div>
+<script>
+// Shows the picture that the startup-wallpaper Shard keeps. The last one is kept here too, so it is on screen at once and
+// even when Samsung opens this app before Vetro is up. OK or Return closes it. ES5: runs on TVs from 2021 on.
+(function () {
+  var BASE = 'http://127.0.0.1:8197', KEY = 'wallpaper';
+  var pic = document.getElementById('pic'), hint = document.getElementById('hint');
+  var have = '', closeTimer = null, retryTimer = null, leaving = false;
+
+  function saved() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } }
+  function keep(o) { try { if (o) localStorage.setItem(KEY, JSON.stringify(o)); else localStorage.removeItem(KEY); } catch (e) { /* shown from the Shard next time */ } }
+  function show(id, src, fit) {
+    pic.style.objectFit = fit === 'contain' ? 'contain' : 'cover';
+    hint.style.display = 'none';
+    if (id === have) return;
+    have = id;
+    pic.onload = function () { pic.className = 'on'; };
+    pic.src = src;
+  }
+  function get(path, type, ok, no) {
+    var x = new XMLHttpRequest();
+    x.open('GET', BASE + path); x.responseType = type; x.timeout = 4000;
+    x.onload = function () { if (x.status === 200) ok(x.response); else no(); };
+    x.onerror = x.ontimeout = no;
+    x.send();
+  }
+  function leave() {
+    if (leaving) return;
+    leaving = true;
+    // Tell the Shard it was closed on purpose, so it is not opened again; never wait long for the answer.
+    var done = false;
+    function out() { if (done) return; done = true; try { window.tizen.application.getCurrentApplication().exit(); } catch (e) { window.close(); } }
+    get('/closed', 'text', out, out);
+    setTimeout(out, 400);
+  }
+  function load() {
+    clearTimeout(retryTimer);
+    get('/settings', 'text', function (text) {
+      var s;
+      try { s = JSON.parse(text); } catch (e) { return again(); }
+      clearTimeout(closeTimer);
+      if (s.closeAfter > 0) closeTimer = setTimeout(leave, s.closeAfter * 1000);
+      if (!s.picture) { have = ''; keep(null); pic.className = ''; pic.removeAttribute('src'); hint.style.display = 'block'; return; }
+      var old = saved();
+      if (old && old.id === s.picture) { if (old.fit !== s.fit) { old.fit = s.fit; keep(old); } return show(old.id, old.src, s.fit); }
+      get('/picture', 'blob', function (blob) {
+        var r = new FileReader();
+        r.onload = function () { keep({ id: s.picture, src: r.result, fit: s.fit }); show(s.picture, r.result, s.fit); };
+        r.readAsDataURL(blob);
+      }, again);
+    }, again);
+  }
+  var tries = 0;
+  function again() {
+    // Vetro may still be starting. With nothing kept to show, say what is missing after a while.
+    if (++tries > 90) { if (!have) hint.style.display = 'block'; return; }
+    retryTimer = setTimeout(load, 1000);
+  }
+
+  document.addEventListener('keydown', function (e) { if (e.keyCode === 13 || e.keyCode === 10009 || e.keyCode === 27) leave(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) clearTimeout(closeTimer); else { tries = 0; load(); } });
+  var first = saved();
+  if (first && first.src) show(first.id, first.src, first.fit);
+  load();
+})();
+</script>
+</body>
+</html>

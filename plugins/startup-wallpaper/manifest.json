@@ -1,0 +1,11 @@
+{
+  "id": "startup-wallpaper",
+  "name": "Startup Wallpaper",
+  "version": "1.1.0",
+  "apiVersion": 1,
+  "permissions": ["exec"],
+  "author": "matt8111",
+  "description": "Shows your picture with the Vetro launcher over it (or opens an app of your choice) each time the TV is powered on. Talks to no host.",
+  "main": "index.js",
+  "ui": { "label": "Startup Wallpaper" }
+}

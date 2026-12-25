@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Startup Wallpaper</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mute:#6b6b70; --line:#e4e2dd; --acc:#3b5bdb; --ok:#2b8a3e; --bad:#c92a2a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141416; --card:#1e1e21; --ink:#ececef; --mute:#9a9aa2; --line:#2e2e33; --acc:#4c6ef5; --ok:#51cf66; --bad:#ff8787; } }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  h1 { font-size:20px; margin:0; } h2 { font-size:16px; margin:0 0 10px; }
+  .top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  .top h1 { flex:1 1 auto; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:14px; align-items:start; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; min-width:0; }
+  button, .btn { font:inherit; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:8px; padding:10px 14px; min-height:44px; cursor:pointer; display:inline-block; }
+  .pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  button:disabled { opacity:.5; }
+  button:focus-visible, .btn:focus-within, select:focus-visible, input:focus-visible { outline:3px solid var(--acc); outline-offset:2px; }
+  select, input[type=text] { font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:9px 10px; width:100%; min-height:44px; }
+  label.f { display:block; margin:14px 0 4px; font-size:14px; color:var(--mute); }
+  label.c { display:flex; gap:10px; margin-top:12px; align-items:flex-start; }
+  label.c input { width:20px; height:20px; flex:none; margin-top:2px; accent-color:var(--acc); }
+  .screen { aspect-ratio:16/9; width:100%; background:#000; border-radius:8px; overflow:hidden; display:flex; align-items:center; justify-content:center; color:#b9b9c0; text-align:center; font-size:14px; }
+  .screen img { width:100%; height:100%; display:block; }
+  .btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .mute { color:var(--mute); font-size:14px; } .ok { color:var(--ok); } .bad { color:var(--bad); }
+  .msg { font-size:14px; margin-top:8px; min-height:1.4em; }
+  #log { list-style:none; margin:0; padding:0; font-size:14px; } #log li { padding:7px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; } #log li:first-child { border-top:0; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="top"><h1>Startup Wallpaper</h1><span id="st" class="mute">Reading…</span><button id="arm" hidden></button></div>
+<div class="card bad" id="need" hidden style="margin-bottom:14px">The wallpaper app is not on the TV yet. Install <b>StartupWallpaper.wgt</b> once, or choose another app below.</div>
+<div class="grid">
+  <section class="card">
+    <h2>Picture</h2>
+    <div class="screen" id="screen">No picture yet</div>
+    <div class="btns">
+      <label class="btn pri">Choose a picture<input type="file" id="file" accept="image/*" style="position:absolute;opacity:0;width:1px;height:1px"></label>
+      <button id="test">Show it on the TV</button>
+      <button id="remove" hidden>Remove</button>
+    </div>
+    <div class="msg" id="picMsg" role="status"></div>
+    <label class="f" for="fit">If the picture is not 16:9</label>
+    <select id="fit"><option value="cover">Fill the screen (edges are cut)</option><option value="contain">Show all of it (black bars)</option></select>
+    <label class="f" for="close">Close by itself</label>
+    <select id="close"><option value="0">Never, stay until I press a key</option><option value="5">After 5 seconds</option><option value="10">After 10 seconds</option><option value="30">After 30 seconds</option><option value="60">After 1 minute</option><option value="300">After 5 minutes</option></select>
+  </section>
+  <section class="card">
+    <h2>At power-on</h2>
+    <label class="f" for="app" style="margin-top:0">Open</label>
+    <select id="app"><option>Loading the apps…</option></select>
+    <label class="f" for="bar">Vetro launcher over it, bottom centre</label>
+    <select id="bar"><option value="keep">Show it and keep it open</option><option value="once">Show it for 20 seconds</option><option value="off">Don't show it</option></select>
+    <label class="c"><input type="checkbox" id="over"><span>Also when Samsung reopens the last app<br><span class="mute">Off: the wallpaper only covers Live TV, an input or Samsung Home.</span></span></label>
+    <label class="c"><input type="checkbox" id="keep"><span>Leave it alone when a player turns the TV on<br><span class="mute">That is, when the TV comes back on another HDMI input than before.</span></span></label>
+    <label class="f" for="skip">Never cover these apps (app ids)</label>
+    <input type="text" id="skip" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <div class="btns"><button id="saveSkip">Save the list</button></div>
+    <div class="msg" id="setMsg" role="status"></div>
+  </section>
+  <section class="card">
+    <h2>What happened</h2>
+    <ul id="log"><li class="mute">Nothing yet</li></ul>
+  </section>
+</div>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  var S = null, installed = null, shown = null;
+  function call(sub, body) {
+    return fetch(sub, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok || j.error) throw new Error(j.error || 'Error ' + r.status); return j; }); });
+  }
+  function msg(id, text, bad) { $(id).textContent = text; $(id).className = 'msg ' + (bad ? 'bad' : 'ok'); }
+
+  function paint(s) {
+    S = s;
+    var c = s.settings, w = s.watcher;
+    $('st').textContent = s.listenError || (w.running ? (c.armed ? 'On' : 'Paused') : 'Not watching: ' + (w.error || 'starting'));
+    $('st').className = s.listenError || !w.running ? 'bad' : c.armed ? 'ok' : 'mute';
+    $('arm').hidden = false; $('arm').textContent = c.armed ? 'Pause' : 'Resume';
+    if (shown !== s.picture) {
+      shown = s.picture;
+      $('screen').textContent = s.picture ? '' : 'No picture yet';
+      if (s.picture) { var i = new Image(); i.alt = 'Your startup wallpaper'; i.src = 'picture?v=' + s.picture; $('screen').appendChild(i); }
+      $('remove').hidden = !s.picture;
+    }
+    var im = $('screen').querySelector('img'); if (im) im.style.objectFit = c.fit;
+    $('fit').value = c.fit;
+    if (!$('close').querySelector('option[value="' + c.closeAfter + '"]')) $('close').add(new Option('After ' + c.closeAfter + ' seconds', c.closeAfter));
+    $('close').value = c.closeAfter;
+    $('bar').value = c.bar;
+    $('over').checked = c.overApps; $('keep').checked = c.keepInput;
+    if (document.activeElement !== $('skip')) $('skip').value = c.skip.join(', ');
+    pickApp();
+    $('log').textContent = '';
+    (s.log.length ? s.log.slice(0, 12) : ['Nothing yet']).forEach(function (l) { var li = document.createElement('li'); li.textContent = l; $('log').appendChild(li); });
+  }
+  function pickApp() {
+    if (!S || !installed) return;
+    var id = S.settings.appId;
+    if (!$('app').querySelector('option[value="' + id + '"]')) $('app').add(new Option(id === S.wallpaperApp ? 'Startup Wallpaper (not installed)' : id + ' (not installed)', id));
+    $('app').value = id;
+    $('need').hidden = !(id === S.wallpaperApp && !installed.some(function (a) { return a.appId === id; }));
+  }
+  function apps(force) {
+    return call('apps' + (force ? '?force' : '')).then(function (r) {
+      installed = r.apps; $('app').textContent = '';
+      r.apps.forEach(function (a) { $('app').add(new Option(a.name || a.appId, a.appId)); });
+      pickApp();
+    }, function (e) { msg('setMsg', e.message, true); });
+  }
+  function refresh() { return call('state').then(paint, function (e) { $('st').textContent = e.message; $('st').className = 'bad'; }); }
+  function set(p) { return call('settings', p).then(function (s) { paint(s); msg('setMsg', 'Saved'); }, function (e) { msg('setMsg', e.message, true); }); }
+
+  // The TV draws apps at 1920x1080 and enlarges them, so the picture is made just large enough to fill that.
+  function shrink(file) {
+    return new Promise(function (ok, no) {
+      var r = new FileReader();
+      r.onerror = function () { no(new Error('The picture could not be read')); };
+      r.onload = function () {
+        var i = new Image();
+        i.onerror = function () { no(new Error('This browser cannot open that kind of picture. Try a JPEG or PNG.')); };
+        i.onload = function () {
+          var k = Math.min(1, Math.max(1920 / i.naturalWidth, 1080 / i.naturalHeight));
+          var c = document.createElement('canvas'); c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k);
+          var x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height);
+          ok(c.toDataURL('image/jpeg', 0.92));
+        };
+        i.src = r.result;
+      };
+      r.readAsDataURL(file);
+    });
+  }
+  $('file').onchange = function () {
+    var f = this.files[0]; this.value = '';
+    if (!f) return;
+    msg('picMsg', 'Sending…');
+    shrink(f).then(function (d) { return call('picture', { image: d }); }).then(function (s) { paint(s); msg('picMsg', 'Saved. It shows at the next power-on.'); }, function (e) { msg('picMsg', e.message, true); });
+  };
+  $('remove').onclick = function () { call('remove-picture', {}).then(function (s) { paint(s); msg('picMsg', 'Removed'); }, function (e) { msg('picMsg', e.message, true); }); };
+  $('test').onclick = function () { msg('picMsg', 'Opening…'); call('test', {}).then(function () { msg('picMsg', 'Opening on the TV. See What happened below.'); setTimeout(refresh, 4000); }, function (e) { msg('picMsg', e.message, true); }); };
+  $('arm').onclick = function () { set({ armed: !S.settings.armed }); };
+  $('fit').onchange = function () { set({ fit: this.value }); };
+  $('close').onchange = function () { set({ closeAfter: +this.value }); };
+  $('app').onchange = function () { set({ appId: this.value }); };
+  $('bar').onchange = function () { set({ bar: this.value }); };
+  $('over').onchange = function () { set({ overApps: this.checked }); };
+  $('keep').onchange = function () { set({ keepInput: this.checked }); };
+  $('saveSkip').onclick = function () { set({ skip: $('skip').value }); };
+  refresh().then(function () { apps(true); });
+  setInterval(function () { if (!document.hidden) refresh(); }, 5000);
+})();
+</script>
+</body>
+</html>
