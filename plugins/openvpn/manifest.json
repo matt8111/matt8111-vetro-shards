@@ -1,0 +1,11 @@
+{
+  "id": "openvpn",
+  "name": "OpenVPN",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "permissions": ["exec"],
+  "author": "matt8111",
+  "description": "OpenVPN on the TV from any provider's .ovpn file (PIA and others). Kill switch, reconnects by itself, and a popup on the TV when the VPN drops.",
+  "main": "index.js",
+  "ui": { "label": "OpenVPN" }
+}

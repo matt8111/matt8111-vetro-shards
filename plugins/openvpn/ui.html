@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>OpenVPN</title>
+<style>
+:root{--bg:#080f23;--surface:#101c35;--raised:#192943;--border:#344360;--text:#f5f8ff;--muted:#aab8d1;--accent:#8fbaff;--action:#123bb5;--ok:#7fcba0;--danger:#ef8a80;--warn:#e8c07a}
+@media (prefers-color-scheme:light){:root{--bg:#f5f8ff;--surface:#fff;--raised:#eef2fb;--border:#c9d3e6;--text:#0b1430;--muted:#4a5878;--accent:#123bb5;--ok:#1e7a4a;--danger:#b3261e;--warn:#8a5a00}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;padding:16px;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,Roboto,"Segoe UI",sans-serif}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px;margin:0 0 16px;max-width:720px}
+h2{margin:0 0 8px;font-size:17px}p{margin:0 0 8px;overflow-wrap:anywhere}.note{color:var(--muted);font-size:13px}
+#status{font-weight:600}.on{color:var(--ok)}.bad{color:var(--danger)}.warn{color:var(--warn)}
+.switch{display:flex;align-items:center;gap:12px;padding:8px 0;min-height:44px;cursor:pointer}
+.switch input{appearance:none;-webkit-appearance:none;width:44px;height:26px;margin:0;border:1px solid var(--border);border-radius:99px;background:var(--raised);position:relative;flex-shrink:0;cursor:pointer}
+.switch input:before{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:var(--muted);transition:transform .12s}
+.switch input:checked{background:var(--action);border-color:var(--accent)}.switch input:checked:before{transform:translateX(18px);background:#f5f8ff}
+.switch small{display:block;color:var(--muted);font-size:13px}
+.field{display:flex;flex-direction:column;gap:4px;margin:12px 0 0;max-width:420px}.field>span{color:var(--muted);font-size:13px}.field.wide{max-width:none}
+select,input[type=password],input[type=text],button{min-height:44px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:var(--raised);color:inherit;font:inherit;font-size:16px}
+textarea{min-height:110px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--raised);color:inherit;font:12px/1.4 ui-monospace,Menlo,monospace;resize:vertical}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{cursor:pointer;font-size:15px}button.primary{background:var(--action);border-color:var(--action);color:#f5f8ff;font-weight:600}
+button:disabled,select:disabled,input:disabled,textarea:disabled{opacity:.5;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 0}#msg,#saveMsg{min-height:1.5em;margin:12px 0 0;font-size:14px}
+ul{list-style:none;margin:0;padding:0}li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--border)}li>div{min-width:0}
+pre{margin:12px 0 0;padding:12px;background:var(--raised);border-radius:8px;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
+</style></head><body>
+<div class="panel"><h2>OpenVPN</h2>
+<p id="status" aria-live="polite">Reading state…</p><p id="detail" class="note"></p>
+<label class="switch"><input id="on" type="checkbox" role="switch" disabled><span>VPN on</span></label>
+<label class="field" id="pickField" hidden><span>Profile</span><select id="profile"></select></label>
+<label class="switch"><input id="killswitch" type="checkbox" role="switch" disabled><span>Kill switch<small>If the VPN drops, the TV has no internet until it is back. Your home network keeps working.</small></span></label>
+<label class="switch"><input id="autostart" type="checkbox" role="switch" disabled><span>Keep connected<small>Connects again after the TV restarts or the VPN drops.</small></span></label>
+<label class="switch"><input id="homedns" type="checkbox" role="switch" disabled><span>Use my home DNS<small>Keeps your own ad and update blocking (AdGuard, Pi-hole) while the VPN is on. Off: the VPN's DNS, which hides the sites you look up but skips that blocking.</small></span></label>
+<label class="switch"><input id="popups" type="checkbox" role="switch" disabled><span>Tell me on the TV<small>A message stays on the screen when the VPN disconnects, until you press OK on the remote.</small></span></label>
+<div class="row"><button id="test">Test the message</button><button id="hush" hidden>Dismiss the message on the TV</button><button id="logBtn">Show log</button></div>
+<p id="msg" aria-live="polite"></p><pre id="log" hidden></pre></div>
+
+<div class="panel"><h2>Profiles</h2><p class="note" id="none">No profiles yet. Add your provider's .ovpn file below.</p><ul id="list"></ul></div>
+
+<div class="panel"><h2>Add a profile</h2>
+<div class="row"><input id="file" type="file" hidden><button id="pick">Load an .ovpn file</button><span id="fileName" class="note"></span></div>
+<label class="field"><span>Name (letters, digits, - and _)</span><input id="name" type="text" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="PIA-Italy"></label>
+<label class="field"><span>VPN user name (PIA: starts with p, not your email)</span><input id="user" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+<label class="field"><span>VPN password</span><input id="password" type="password" autocomplete="new-password"></label>
+<label class="field wide"><span>File text (filled in when you load a file, or paste it here)</span><textarea id="conf" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="client&#10;dev tun&#10;proto udp&#10;remote …"></textarea></label>
+<div class="row"><button id="save" class="primary">Save profile</button></div><p id="saveMsg" aria-live="polite"></p>
+<p class="note">To change only the login of a profile, enter its name and the new login, and leave the file text empty. Files and logins stay on the TV, where only its root user can read them, and are never shown again.</p></div>
+
+<div class="panel"><h2>Reset</h2><p class="note">Turns the VPN off and deletes every profile, login and setting of this Shard.</p><div class="row"><button id="reset">Delete everything</button></div></div>
+<script>
+var data=null,busy=false,turn=0,doing='',ip=null,ipFor='',$=function(i){return document.getElementById(i)},timer=null;
+var controls=['on','profile','killswitch','autostart','homedns','popups','test','hush','save','reset','pick','name','user','password','conf'];
+function say(id,t,bad){$(id).textContent=t||'';$(id).className=bad?'bad':''}
+function api(sub,body){return fetch(sub,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{}).then(function(r){return r.json().catch(function(){throw new Error(r.status===401||r.status===403?'This page has expired: open the tab again':'Vetro did not answer')})}).then(function(d){if(d&&d.ok===false)throw new Error(d.error);return d})}
+function size(n){return n>1e9?(n/1e9).toFixed(1)+' GB':n>1e6?Math.round(n/1e6)+' MB':Math.round(n/1e3)+' kB'}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e}
+function lockAll(){controls.forEach(function(i){$(i).disabled=busy||!data||data.preparing&&i!=='killswitch'});
+ if(data&&!data.profiles.length)$('on').disabled=true;if(busy&&doing==='start')$('on').disabled=false;Array.prototype.forEach.call(document.querySelectorAll('li button'),function(b){b.disabled=busy})}
+function show(d){data=d;var s=$('status'),t='Off',c='',x='';
+ if(d.installError){t='The VPN program could not be prepared';c='bad';x=d.installError}
+ else if(d.preparing){t='Preparing the VPN program…';x='This takes a few seconds the first time.'}
+ else if(d.state==='up'){t='Connected';c='on';x=[d.active,d.server,d.cipher].filter(Boolean).join(' · ')+'\nSince '+new Date(d.since*1000).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'})+' · '+size(d.rx)+' down, '+size(d.tx)+' up'+(ip&&ip.ip?'\nThe internet sees '+ip.ip+(ip.country?' ('+ip.country+')':''):'')}
+ else if(d.state==='reconnecting'){t='Disconnected, trying again…';c='warn';x=(d.error||'')+(d.killswitch?' Internet is blocked until it is back.':'')}
+ else if(d.state==='connecting'){t='Connecting…';x=d.error||''}
+ else if(d.state==='failed'){t='Not connected';c='bad';x=d.error}
+ else if(d.other)x='The other VPN Shard is on. Turn it off before you turn this one on.';
+ else if(!d.profiles.length)x='Add a profile to start.';
+ if(d.probeError&&d.state!=='up')x+=(x?'\n':'')+'The self-test on this TV found a problem, so the VPN may not work: '+d.probeError;
+ s.textContent=t;s.className=c;$('detail').textContent=x;$('detail').style.whiteSpace='pre-line';
+ $('on').checked=d.running;['killswitch','autostart','homedns','popups'].forEach(function(k){$(k).checked=d[k]});
+ var p=$('profile');p.textContent='';d.profiles.forEach(function(q){var o=el('option','',q.name);o.value=q.name;p.appendChild(o)});p.value=d.profile;$('pickField').hidden=d.profiles.length<2;$('hush').hidden=!d.popup;
+ var l=$('list');l.textContent='';$('none').hidden=d.profiles.length>0;
+ d.profiles.forEach(function(q){var li=el('li'),a=el('div'),b=el('button','','Remove');a.appendChild(el('div','',q.name));a.appendChild(el('div','note',q.server+':'+q.port+' '+q.proto+(q.servers>1?' and '+(q.servers-1)+' more':'')+' · '+q.cipher+(q.needsLogin?q.hasLogin?' · login saved':' · login missing':'')));
+  (q.warnings||[]).forEach(function(w){a.appendChild(el('div','note warn',w))});
+  b.onclick=function(){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Really remove?';setTimeout(function(){b.dataset.sure='';b.textContent='Remove'},4000);return}act({action:'remove',name:q.name},'msg',q.name+' removed.')};
+  li.appendChild(a);li.appendChild(b);l.appendChild(li)});
+ lockAll();
+ if(d.state==='up'&&ipFor!==String(d.since)){ipFor=String(d.since);ip=null;api('ip').then(function(r){ip=r;if(data)show(data)}).catch(function(){})}
+ if(d.state!=='up'){ipFor='';ip=null}}
+function load(){return api('state').then(show)}
+function again(ms){clearTimeout(timer);timer=setTimeout(function(){if(document.hidden)return again(4000);(document.activeElement&&document.activeElement.id==='profile'?Promise.resolve():load()).catch(function(){}).then(function(){again(busy||data&&(data.preparing||data.state==='connecting')?1500:5000)})},ms)}
+function act(body,where,done){if(busy&&!(doing==='start'&&body.action==='stop'))return Promise.resolve(false);busy=true;doing=body.action;var mine=++turn;say(where,body.action==='start'?'Connecting…':'Working…');lockAll();
+ return api('action',body).then(function(d){if(mine!==turn)return false;busy=false;if(d.profiles)show(d);say(where,typeof done==='function'?done(d):done);lockAll();return true},function(e){if(mine!==turn)return false;busy=false;say(where,e.message,true);return load().catch(lockAll).then(function(){return false})})}
+$('on').onchange=function(){var on=this.checked;act({action:on?'start':'stop'},'msg',on?'Connected.':'VPN off.')};
+['killswitch','autostart','homedns','popups'].forEach(function(k){$(k).onchange=function(){var s={};s[k]=this.checked;act({action:'configure',settings:s},'msg','Saved.')}});
+$('profile').onchange=function(){act({action:'configure',settings:{profile:this.value}},'msg','Profile '+this.value+' chosen.')};
+$('test').onclick=function(){act({action:'popup'},'msg','Look at the TV, and press OK on the remote to dismiss the message.').then(function(){return load()})};
+$('hush').onclick=function(){act({action:'hush'},'msg','Message dismissed.')};
+$('logBtn').onclick=function(){var p=$('log');if(!p.hidden){p.hidden=true;this.textContent='Show log';return}var b=this;api('log').then(function(d){p.textContent=d.log||'The log is empty.';p.hidden=false;b.textContent='Hide log';p.scrollTop=p.scrollHeight}).catch(function(e){say('msg',e.message,true)})};
+$('pick').onclick=function(){$('file').click()};
+$('file').onchange=function(){var f=this.files[0];if(!f)return;if(f.size>204800){say('saveMsg','That file is too large to be an .ovpn file.',true);return}
+ var r=new FileReader();r.onload=function(){$('conf').value=r.result;$('fileName').textContent=f.name;say('saveMsg','');if(!$('name').value)$('name').value=f.name.replace(/\.[^.]*$/,'').replace(/[^A-Za-z0-9_-]+/g,'-').replace(/^[-_]+/,'').slice(0,32).replace(/[-_]+$/,'')};r.onerror=function(){say('saveMsg','The file could not be read.',true)};r.readAsText(f);this.value=''};
+$('save').onclick=function(){var n=$('name').value.trim(),b={action:'save',name:n,conf:$('conf').value,user:$('user').value,password:$('password').value};
+ act(b,'saveMsg',function(d){return 'Profile '+n+' saved.'+(d.running&&d.profile===n?' Turn the VPN off and on to use it.':d.running?'':' Turn on the VPN at the top.')}).then(function(ok){if(ok){['name','user','password','conf'].forEach(function(i){$(i).value=''});$('fileName').textContent=''}})};
+$('reset').onclick=function(){var b=this;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Really delete everything?';setTimeout(function(){b.dataset.sure='';b.textContent='Delete everything'},4000);return}b.dataset.sure='';b.textContent='Delete everything';act({action:'reset'},'msg','Everything was deleted.')};
+load().catch(function(e){say('msg',e.message,true)}).then(function(){again(2000)});
+</script></body></html>

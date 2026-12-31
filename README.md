@@ -6,12 +6,14 @@ Shards (plugins) for [Vetro](https://github.com/andrearicci93/vetro) on a rooted
 |---|---|---|
 | [art-screensaver](plugins/art-screensaver) | When the screensaver starts, opens the Art Mode shortcut (or any app) instead | `exec` |
 | [doorbell-pip](plugins/doorbell-pip) | When Home Assistant reports a doorbell ring, shows the camera in a corner of the TV for 80 s with a ding-dong, only while the picture is on; two quick replies with Up/Down and OK; Return closes it | `exec` |
+| [openvpn](plugins/openvpn) | OpenVPN on the TV from any provider's `.ovpn` file (PIA and others): kill switch, reconnects by itself, keeps your home DNS, and a message on the TV that stays until you press OK when the VPN drops | `exec` |
 | [startup-wallpaper](plugins/startup-wallpaper) | Shows your picture full screen with the Vetro launcher over it (or opens an app) each time the TV is powered on; needs the small app [`StartupWallpaper.wgt`](dist/StartupWallpaper.wgt) | `exec` |
 
 ## Install on the TV
 
 1. Download the bundle: open the `.vplugin` in [`dist/`](dist) ([`art-screensaver-1.0.0`](dist/art-screensaver-1.0.0.vplugin),
-   [`doorbell-pip-1.2.0`](dist/doorbell-pip-1.2.0.vplugin), [`startup-wallpaper-1.1.0`](dist/startup-wallpaper-1.1.0.vplugin)) and choose **Download raw file**.
+   [`doorbell-pip-1.2.0`](dist/doorbell-pip-1.2.0.vplugin), [`openvpn-1.0.0`](dist/openvpn-1.0.0.vplugin),
+   [`startup-wallpaper-1.1.0`](dist/startup-wallpaper-1.1.0.vplugin)) and choose **Download raw file**.
 2. In the Vetro dashboard, open **Vetro Shards** and turn on **Developer mode** (needed for any Shard that
    is not in Vetro's own list).
 3. Choose **Install from a file** and pick the `.vplugin`. It installs switched off.
@@ -52,3 +54,18 @@ node tests/doorbell-pip.e2e.cjs 18085  # Shard + scripts + program together, wit
 
 To see the window on a desktop: `VETRO_DOORBELL_DESKTOP=1 ELM_DISPLAY=buffer VETRO_DOORBELL_SNAPSHOT=/tmp/w.pam dotnet
 overlay/bin/Release/netcoreapp3.1/vetro-doorbell.dll --url http://127.0.0.1:18085/live` writes its pixels after 2.5 s.
+
+### The VPN program (openvpn-client/)
+
+The openvpn Shard's program is a small OpenVPN client in C# (`openvpn-client/`), run by the TV's `/usr/bin/dotnet`. After
+changing it:
+
+```
+sh scripts/build-openvpn.sh           # .NET SDK 8+; writes program.b64, program.sha256 and the runtimeconfig into the Shard
+sudo python3 tests/openvpn/e2e.py openvpn-client/bin/shard "$(command -v dotnet)"   # about 8 minutes; add test names to run only those
+node scripts/pack.cjs
+```
+
+The tests build a home network and an internet in Linux network namespaces and connect to the real OpenVPN server. They need
+root, `openvpn`, `iptables`, `dnsmasq`, `curl`, `openssl` and `node`, use `/tmp/ovtest`, and replace `/opt/vetro-openvpn` on the
+machine they run on.

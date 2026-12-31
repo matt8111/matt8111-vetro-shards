@@ -4,3 +4,5 @@ overlay/bin/
 overlay/obj/
 overlay/tests/bin/
 overlay/tests/obj/
+openvpn-client/bin/
+openvpn-client/obj/

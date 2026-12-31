@@ -27,6 +27,18 @@
       "sha256": "147a1b28fa9e3ae85b1e1d403f80a3447b65b3e09980877a03a90cd00981e76d"
     },
     {
+      "id": "openvpn",
+      "name": "OpenVPN",
+      "version": "1.0.0",
+      "author": "matt8111",
+      "description": "OpenVPN on the TV from any provider's .ovpn file (PIA and others). Kill switch, reconnects by itself, and a popup on the TV when the VPN drops.",
+      "permissions": [
+        "exec"
+      ],
+      "url": "dist/openvpn-1.0.0.vplugin",
+      "sha256": "ee31335a3752383c6fd551b201a55c8979737237350b077c7641e087a787f2a1"
+    },
+    {
       "id": "startup-wallpaper",
       "name": "Startup Wallpaper",
       "version": "1.1.0",
