@@ -41,7 +41,7 @@ S((sys.argv[1], int(sys.argv[2])), H).serve_forever()''')
     for n, ip, port in (('net', '198.51.100.1', 80), ('home', '192.168.50.1', 80), ('tv', '0.0.0.0', 8099)):
         procs.append(subprocess.Popen(['ip', 'netns', 'exec', n, 'python3', web, ip, str(port)], stdout=subprocess.DEVNULL, stderr=open(W + '/web.log', 'a')))
     # Two DNS servers with different answers: the router's and the VPN's.
-    procs.append(subprocess.Popen('ip netns exec home dnsmasq -k -p 53 --listen-address=192.168.50.1 --bind-interfaces -h -R --address=/who.test/1.1.1.1 --pid-file=%s/d1' % W, shell=True, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+    procs.append(subprocess.Popen('ip netns exec home dnsmasq -k -p 53 --listen-address=192.168.50.1 --bind-interfaces -h -R --address=/who.test/1.1.1.1 --address=/vpn.test/203.0.113.10 --pid-file=%s/d1' % W, shell=True, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
     ns('net', 'ip addr add 10.0.0.243/32 dev lo')
     procs.append(subprocess.Popen('ip netns exec net dnsmasq -k -p 53 --listen-address=10.0.0.243 --bind-interfaces -h -R --address=/who.test/2.2.2.2 --pid-file=%s/d2' % W, shell=True, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
     with open(W + '/dns.py', 'w') as f: f.write('''
@@ -70,7 +70,7 @@ push "dhcp-option DNS 10.0.0.243"
 '''
 CLIENT = '''client
 dev tun
-remote 203.0.113.10 {port}
+remote {host} {port}
 resolv-retry infinite
 nobind
 persist-key
@@ -83,7 +83,7 @@ verb 1
 {ca}</ca>
 '''
 class Vpn:
-    def __init__(s, server='', client='', proto='udp', port=1198, cert='server', base=None, login=('p1234567', 'pa ss"w\u00f6rd'), args='', ca='ca'):
+    def __init__(s, server='', client='', proto='udp', port=1198, cert='server', base=None, login=('p1234567', 'pa ss"w\u00f6rd'), args='', ca='ca', host='203.0.113.10'):
         s.port, s.proto, s.log = port, proto, W + '/server.log'
         with open(W + '/auth.sh', 'w') as f: f.write('#!/bin/sh\n[ "$username" = p1234567 ] && [ "$(printf %s "$password" | md5sum | cut -c1-32)" = ' + sh("printf %s 'pa ss\"w\u00f6rd' | md5sum | cut -c1-32") + ' ] && exit 0\n[ -n "$tls_id_0" ] && [ -n "$common_name" ] && exit 1\nexit 1\n')
         os.chmod(W + '/auth.sh', 0o755)
@@ -100,7 +100,7 @@ echo "$3 $4 $5" >> %s/popups; echo $$ > "$7"
 ''' % (DOTNET, W))
         os.chmod(W + '/dotnet', 0o755); os.environ['DOTNET'] = W + '/dotnet'
         if os.path.exists(W + '/popups'): os.remove(W + '/popups')
-        with open(D + '/profiles/pia.ovpn', 'w') as f: f.write(CLIENT.format(port=port, ca=read(PKI + '/%s.crt' % ca)) + 'proto %s\n' % proto + client)
+        with open(D + '/profiles/pia.ovpn', 'w') as f: f.write(CLIENT.format(host=host, port=port, ca=read(PKI + '/%s.crt' % ca)) + 'proto %s\n' % proto + client)
         if login:
             with open(D + '/profiles/pia.auth', 'w') as f: f.write(login[0] + '\n' + login[1] + '\n')
         s.args = args; s.start()
@@ -198,6 +198,15 @@ def renew(srv, cli):
     p = subprocess.Popen('ip netns exec tv ping -i 0.2 -w 60 198.51.100.1', shell=True, stdout=subprocess.PIPE, text=True); time.sleep(62)
     out = p.communicate()[0]; loss = re.search(r'([\d.]+)% packet loss', out).group(1); log = read(W + '/client.log'); n = log.count('keys renewed')
     assert n >= 4 and log.count('connected:') == 1 and float(loss) < 1, (n, loss, log); through(); v.stop(); clean(); return '%d renewals, %s%% lost' % (n, loss)
+@test
+def hostname_server():
+    os.environ['VETRO_OVPN_DNS'] = '192.168.50.1'                       # the home dnsmasq; the resolver must use it, not the system resolver
+    try:
+        v = Vpn(server=AEAD, client=PIAC.replace('compress\n', ''), host='vpn.test'); v.wait('up', 30)
+        assert 'resolved vpn.test to 203.0.113.10' in read(W + '/client.log'), 'did not resolve by itself'
+        through(); v.stop(); clean()
+    finally: del os.environ['VETRO_OVPN_DNS']
+    return 'resolved vpn.test with its own DNS query'
 @test
 def wrong_password():
     v = Vpn(server=AEAD, client=PIAC.replace('compress\n', ''), login=('p1234567', 'no')); rc = v.p.wait(20); s = v.status(); v.stop_server(); clean()

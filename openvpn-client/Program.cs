@@ -8,13 +8,14 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 
 namespace VetroOvpn
 {
     static class Program
     {
-        public const string Version = "1.0.1";
+        public const string Version = "1.0.2";
 
         static int Main(string[] args)
         {
@@ -244,12 +245,8 @@ namespace VetroOvpn
             ends.Clear(); tcps.Clear();
             foreach (var r in cfg.Remotes.Take(16))
             {
-                try
-                {
-                    var ips = Net.IsV4(r.Host) ? new[] { IPAddress.Parse(r.Host) } : Dns.GetHostAddresses(r.Host).Where(x => x.AddressFamily == AddressFamily.InterNetwork).Take(4).ToArray();
-                    foreach (var ip in ips) if (ends.Count < 16) { ends.Add(new IPEndPoint(ip, r.Port)); tcps.Add(r.Tcp); }
-                }
-                catch (SocketException) { }
+                var ips = Net.IsV4(r.Host) ? new List<IPAddress> { IPAddress.Parse(r.Host) } : Resolver.Resolve(r.Host, Log);
+                foreach (var ip in ips.Take(4)) if (ends.Count < 16) { ends.Add(new IPEndPoint(ip, r.Port)); tcps.Add(r.Tcp); }
             }
             return ends.Count > 0;
         }

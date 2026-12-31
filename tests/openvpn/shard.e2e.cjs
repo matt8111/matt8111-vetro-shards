@@ -26,7 +26,7 @@ const web = () => sh('curl --noproxy 198.51.100.1 -s --max-time 3 http://198.51.
 
     shard.start();
     assert(/<title>OpenVPN/.test(await call('ui')));
-    let s = await until((x) => x.installed && !x.preparing, 20000, 'not installed'); assert(!s.probeError && s.probe.version === '1.0.0', JSON.stringify(s)); assert.deepStrictEqual(s.profiles, []);
+    let s = await until((x) => x.installed && !x.preparing, 20000, 'not installed'); assert(!s.probeError && /^1\.0\./.test(s.probe.version), JSON.stringify(s)); assert.deepStrictEqual(s.profiles, []);
     await fails({ action: 'start' }, /Add a profile first/);
     const file = fs.readFileSync(process.argv[2], 'utf8').replace(/remote \S+ 1198/, 'remote 203.0.113.10 1198').replace(/<ca>[\s\S]*<\/ca>/, '<ca>\n' + fs.readFileSync(process.argv[3], 'utf8') + '</ca>');
     const pw = 'pa ss"w\u00f6rd';

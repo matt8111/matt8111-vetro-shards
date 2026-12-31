@@ -29,14 +29,14 @@
     {
       "id": "openvpn",
       "name": "OpenVPN",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "author": "matt8111",
       "description": "OpenVPN on the TV from any provider's .ovpn file (PIA and others). Kill switch, reconnects by itself, and a popup on the TV when the VPN drops.",
       "permissions": [
         "exec"
       ],
-      "url": "dist/openvpn-1.0.1.vplugin",
-      "sha256": "0d57116f26dd38582df64db7ffeb494986a463ef4d13fb2ab08085c3fe4714de"
+      "url": "dist/openvpn-1.0.2.vplugin",
+      "sha256": "1f67cf3c80bf732add1987329bdaf577a460f884852c042df7699f43efa3e9d3"
     },
     {
       "id": "startup-wallpaper",
