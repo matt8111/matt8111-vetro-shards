@@ -14,7 +14,7 @@ namespace VetroOvpn
 {
     static class Program
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
 
         static int Main(string[] args)
         {
@@ -77,6 +77,8 @@ namespace VetroOvpn
         readonly Stopwatch clock = Stopwatch.StartNew(); long logged;
         List<IPEndPoint> ends = new List<IPEndPoint>(); List<bool> tcps = new List<bool>();
         Thread main;
+        readonly string shell = Environment.GetEnvironmentVariable("VETRO_OVPN_SH") ?? "/bin/sh";
+        string netShCache, popupShCache;
 
         public Runner(string[] a)
         {
@@ -111,12 +113,14 @@ namespace VetroOvpn
         /// <summary>net.sh up | down | ok, with what it needs in its environment.</summary>
         int NetScript(string verb, params string[] env)
         {
-            var i = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-            i.ArgumentList.Add(Path.Combine(dir, "net.sh")); i.ArgumentList.Add(verb);
+            // The TV refuses an unsigned script by path, so net.sh is fed to the shell on standard input.
+            var i = new ProcessStartInfo(shell) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            i.ArgumentList.Add("-s"); i.ArgumentList.Add(verb);
             i.Environment["IF"] = If;
             for (int k = 0; k < env.Length; k += 2) i.Environment[env[k]] = env[k + 1];
             using (var p = Process.Start(i))
             {
+                p.StandardInput.Write(netShCache ?? (netShCache = File.ReadAllText(Path.Combine(dir, "net.sh")))); p.StandardInput.Close();
                 var err = p.StandardError.ReadToEndAsync(); string o = p.StandardOutput.ReadToEnd().Trim();
                 p.WaitForExit();
                 if (o.Length > 0) foreach (var l in o.Split('\n')) Log("net: " + l);
@@ -270,10 +274,10 @@ namespace VetroOvpn
         {
             if (popup == null || clock.ElapsedMilliseconds < popupAt) return;
             popupAt = clock.ElapsedMilliseconds + 15000;
-            var i = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
-            i.ArgumentList.Add(Path.Combine(dir, "popup.sh")); foreach (var x in popup) i.ArgumentList.Add(x);
+            var i = new ProcessStartInfo(shell) { UseShellExecute = false, RedirectStandardInput = true };
+            i.ArgumentList.Add("-s"); foreach (var x in popup) i.ArgumentList.Add(x);
             i.Environment["DIR"] = dir; i.Environment["RUN"] = run;
-            try { using (var p = Process.Start(i)) if (p.WaitForExit(10000) && p.ExitCode != 10) { if (p.ExitCode != 0) Log("the popup could not be shown"); popup = null; } }   // 10: the picture is off
+            try { using (var p = Process.Start(i)) { p.StandardInput.Write(popupShCache ?? (popupShCache = File.ReadAllText(Path.Combine(dir, "popup.sh")))); p.StandardInput.Close(); if (p.WaitForExit(10000) && p.ExitCode != 10) { if (p.ExitCode != 0) Log("the popup could not be shown"); popup = null; } } }   // 10: the picture is off
             catch (Exception e) { Log("popup: " + e.Message); popup = null; }
         }
 

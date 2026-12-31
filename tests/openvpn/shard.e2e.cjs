@@ -10,7 +10,7 @@ fs.cpSync(path.join(__dirname, '..', '..', 'plugins', 'openvpn'), dir, { recursi
 const commands = []; let longest = 0;
 const execute = (cmd, ms) => new Promise((resolve) => {
     commands.push(cmd); const t = Date.now();
-    cp.execFile('/bin/sh', ['-c', cmd], { timeout: ms, env: { PATH: '/usr/local/bin:/usr/bin:/bin', DOTNET: W + '/dotnet' }, maxBuffer: 1e7 }, (e, stdout, stderr) => { longest = Math.max(longest, Date.now() - t); resolve({ stdout, stderr, exit_code: e ? e.code || 1 : 0 }); });
+    cp.execFile('/bin/sh', ['-c', cmd], { timeout: ms, env: { PATH: W + '/uep:/usr/local/bin:/usr/bin:/bin', DOTNET: W + '/dotnet', VETRO_OVPN_SH: W + '/uep/sh' }, maxBuffer: 1e7 }, (e, stdout, stderr) => { longest = Math.max(longest, Date.now() - t); resolve({ stdout, stderr, exit_code: e ? e.code || 1 : 0 }); });
 });
 const web = () => sh('curl --noproxy 198.51.100.1 -s --max-time 3 http://198.51.100.1/');
 (async () => {

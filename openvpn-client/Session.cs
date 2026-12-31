@@ -549,7 +549,7 @@ namespace VetroOvpn
         string PeerInfo()
         {
             return "IV_VER=2.5.0\nIV_PLAT=linux\nIV_PROTO=2\n" + (cfg.DataCiphers.Contains("AES-256-GCM") && cfg.DataCiphers.Contains("AES-128-GCM") ? "IV_NCP=2\n" : "") +
-                "IV_CIPHERS=" + string.Join(":", cfg.DataCiphers) + "\nIV_LZO_STUB=1\nIV_COMP_STUB=1\nIV_COMP_STUBv2=1\nIV_TCPNL=1\nIV_GUI_VER=vetro-openvpn_1.0.0\n";
+                "IV_CIPHERS=" + string.Join(":", cfg.DataCiphers) + "\nIV_LZO_STUB=1\nIV_COMP_STUB=1\nIV_COMP_STUBv2=1\nIV_TCPNL=1\nIV_GUI_VER=vetro-openvpn_1.0.1\n";
         }
 
         void UseKeys(Key k, byte[] material)

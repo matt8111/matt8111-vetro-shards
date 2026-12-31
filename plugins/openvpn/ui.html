@@ -48,7 +48,7 @@ pre{margin:12px 0 0;padding:12px;background:var(--raised);border-radius:8px;font
 
 <div class="panel"><h2>Reset</h2><p class="note">Turns the VPN off and deletes every profile, login and setting of this Shard.</p><div class="row"><button id="reset">Delete everything</button></div></div>
 <script>
-var data=null,busy=false,turn=0,doing='',ip=null,ipFor='',$=function(i){return document.getElementById(i)},timer=null;
+var data=null,busy=false,turn=0,doing='',ip=null,ipFor='',$=function(i){return document.getElementById(i)},timer=null,removing='',remTimer=null;
 var controls=['on','profile','killswitch','autostart','homedns','popups','test','hush','save','reset','pick','name','user','password','conf'];
 function say(id,t,bad){$(id).textContent=t||'';$(id).className=bad?'bad':''}
 function api(sub,body){return fetch(sub,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{}).then(function(r){return r.json().catch(function(){throw new Error(r.status===401||r.status===403?'This page has expired: open the tab again':'Vetro did not answer')})}).then(function(d){if(d&&d.ok===false)throw new Error(d.error);return d})}
@@ -70,9 +70,9 @@ function show(d){data=d;var s=$('status'),t='Off',c='',x='';
  $('on').checked=d.running;['killswitch','autostart','homedns','popups'].forEach(function(k){$(k).checked=d[k]});
  var p=$('profile');p.textContent='';d.profiles.forEach(function(q){var o=el('option','',q.name);o.value=q.name;p.appendChild(o)});p.value=d.profile;$('pickField').hidden=d.profiles.length<2;$('hush').hidden=!d.popup;
  var l=$('list');l.textContent='';$('none').hidden=d.profiles.length>0;
- d.profiles.forEach(function(q){var li=el('li'),a=el('div'),b=el('button','','Remove');a.appendChild(el('div','',q.name));a.appendChild(el('div','note',q.server+':'+q.port+' '+q.proto+(q.servers>1?' and '+(q.servers-1)+' more':'')+' · '+q.cipher+(q.needsLogin?q.hasLogin?' · login saved':' · login missing':'')));
+ d.profiles.forEach(function(q){var li=el('li'),a=el('div'),b=el('button','',removing===q.name?'Really remove?':'Remove');a.appendChild(el('div','',q.name));a.appendChild(el('div','note',q.server+':'+q.port+' '+q.proto+(q.servers>1?' and '+(q.servers-1)+' more':'')+' · '+q.cipher+(q.needsLogin?q.hasLogin?' · login saved':' · login missing':'')));
   (q.warnings||[]).forEach(function(w){a.appendChild(el('div','note warn',w))});
-  b.onclick=function(){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Really remove?';setTimeout(function(){b.dataset.sure='';b.textContent='Remove'},4000);return}act({action:'remove',name:q.name},'msg',q.name+' removed.')};
+  b.onclick=function(){if(removing!==q.name){removing=q.name;b.textContent='Really remove?';clearTimeout(remTimer);remTimer=setTimeout(function(){removing='';if(data)show(data)},4000);return}clearTimeout(remTimer);removing='';act({action:'remove',name:q.name},'msg',q.name+' removed.')};
   li.appendChild(a);li.appendChild(b);l.appendChild(li)});
  lockAll();
  if(d.state==='up'&&ipFor!==String(d.since)){ipFor=String(d.since);ip=null;api('ip').then(function(r){ip=r;if(data)show(data)}).catch(function(){})}

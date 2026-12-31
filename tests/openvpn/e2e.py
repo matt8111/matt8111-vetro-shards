@@ -259,7 +259,9 @@ def whole_shard():
     r = subprocess.run(['ip', 'netns', 'exec', 'tv', 'node', HERE + '/shard.e2e.cjs', os.environ.get('OVPN', HERE + '/pia-like.ovpn'), PKI + '/ca.crt'], capture_output=True, text=True, timeout=300)
     v.stop_server(); assert r.returncode == 0, r.stdout + r.stderr; clean(); print(r.stderr.rstrip()); return r.stdout.strip()
 
-os.makedirs(W, exist_ok=True)
+os.makedirs(W + '/uep', exist_ok=True)
+with open(W + '/uep/sh', 'w') as f: f.write('#!/bin/dash\n# UEP stand-in: refuse an unsigned script given by path; allow stdin (-s) and -c.\nfor a in "$@"; do case "$a" in -s|-c) break;; -*) ;; *.sh) echo "[uep][bash] the file is NOT signed!! : $a" >&2; exit 126;; *) break;; esac; done\nexec /bin/dash "$@"\n')
+os.chmod(W + '/uep/sh', 0o755); os.environ['VETRO_OVPN_SH'] = W + '/uep/sh'
 if not os.path.exists(PKI + '/dh.pem'): sh('sh %s/pki.sh %s' % (HERE, PKI))
 topology(); time.sleep(1.5); bad = 0
 try:

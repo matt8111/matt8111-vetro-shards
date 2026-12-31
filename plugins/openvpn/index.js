@@ -1,7 +1,7 @@
 'use strict';
 // OpenVPN on the TV: profiles are ordinary .ovpn files from a provider (Private Internet Access and others) or from a
-// server of your own. The VPN program is a small OpenVPN client written for this Shard in C# (source in openvpn-client/, in
-// the repository), run with the TV's own /usr/bin/dotnet like Vetro's launcher. It is managed code, so firmware that refuses
+// server of your own. The VPN program is a small OpenVPN client written for this Shard in C# (source in core/, in the
+// repository), run with the TV's own /usr/bin/dotnet like Vetro's launcher. It is managed code, so firmware that refuses
 // unsigned native programs has nothing to refuse, and it is small enough to ship in this bundle: nothing is downloaded.
 //
 //  program.b64   the program (base64, a bundle holds text only); program.sha256 is checked before it is installed
@@ -41,11 +41,11 @@ var HEAD = 'PATH=/usr/local/sbin:/usr/sbin:/sbin:${PATH:-/usr/local/bin:/usr/bin
     'cfg() { touch $D/config; grep -v "^$1=" $D/config > $D/config.new; echo "$1=$2" >> $D/config.new; mv -f $D/config.new $D/config; }\n' +
     // is FILE TEXT: the process id in FILE, when that process is still the one TEXT is part of
     'is() { p=$(cat $R/$1 2>/dev/null); case "$p" in ""|*[!0-9]*) return 1;; esac; case "$(tr "\\000" " " < /proc/$p/cmdline 2>/dev/null)" in *"$2"*) echo $p;; *) return 1;; esac; }\n' +
-    'pid() { is pid "$D/run.sh "; }\n' +
-    'hush() { sh $D/popup.sh hush; }\n' +
+    'pid() { is pid "VETRO_OVPN_RUN"; }\n' +
+    'hush() { sh -s hush < $D/popup.sh; }\n' +
     'halt() {\n  : > $R/stop; n=0; while pid >/dev/null && [ $n -lt 40 ]; do sleep 0.2 2>/dev/null || sleep 1; n=$((n+1)); done\n' +
     '  x=$(pid) && kill -9 $x 2>/dev/null; x=$(is program-pid "vetro-ovpn.dll up ") && kill -9 $x 2>/dev/null\n' +
-    '  sh $D/net.sh down; for f in pid program-pid status stop was-up told refused; do rm -f "${R:?}/$f"; done\n}\n';
+    '  sh -s down < $D/net.sh; for f in pid program-pid status stop was-up told refused; do rm -f "${R:?}/$f"; done\n}\n';
 
 var STATE = '[ -s $D/vetro-ovpn.dll ] && echo "INSTALLED|$(cat $D/.source 2>/dev/null)"\n' +
     '[ -f $D/config ] && sed "s/^/CFG|/" $D/config\n' +
@@ -171,7 +171,7 @@ OpenVpn.prototype.start = function (auto) {
             // "told" and "was-up" outlive an automatic restart: the TV was told once, and hears when the VPN is back.
             var keep = auto ? 'for f in told was-up; do [ -e $R/$f ] && mv -f $R/$f $R/keep-$f; done\n' : 'hush\n';
             return self.run(keep + 'halt\nfor f in told was-up; do [ -e $R/keep-$f ] && mv -f $R/keep-$f $R/$f; done\ncfg ENABLED 1\n' +
-                'setsid sh $D/run.sh ' + s.profile + ' ' + (s.killswitch ? 1 : 0) + ' ' + (s.popups ? 1 : 0) + ' ' + (auto ? 1 : 0) + ' ' + (s.homedns ? 1 : 0) + ' > $D/log 2>&1 < /dev/null &\nsleep 1\necho "OK|"\n', 30000);
+                'setsid sh -s VETRO_OVPN_RUN ' + s.profile + ' ' + (s.killswitch ? 1 : 0) + ' ' + (s.popups ? 1 : 0) + ' ' + (auto ? 1 : 0) + ' ' + (s.homedns ? 1 : 0) + ' < $D/run.sh > $D/log 2>&1 &\nsleep 1\necho "OK|"\n', 30000);
         }).then(function () {
             var until = Date.now() + START_MS;
             function look() {
@@ -276,7 +276,7 @@ OpenVpn.prototype.reset = function () {
 OpenVpn.prototype.log = function () { return this.run('tail -n 40 $D/log 2>/dev/null\n').then(function (r) { return { log: String(r.stdout || '').trim() }; }); };
 OpenVpn.prototype.hush = function () { var self = this; return this.run('hush\n').then(function () { return self.read(); }); };
 OpenVpn.prototype.testPopup = function () {
-    return this.run('sh $D/popup.sh test "VPN disconnected" "This is only a test of the message."; echo "RC|$?"\n').then(function (r) {
+    return this.run('sh -s test "VPN disconnected" "This is only a test of the message." < $D/popup.sh; echo "RC|$?"\n').then(function (r) {
         if (/^RC\|10/m.test(r.stdout || '')) throw new Error('The TV\'s picture is off');
         if (!/^RC\|0/m.test(r.stdout || '')) throw failure(r, 'The popup could not be shown');
         return { ok: true };
@@ -298,7 +298,7 @@ OpenVpn.prototype.supervise = function () {
     return this.read().then(function (s) {
         if (s.running) return null;
         var can = s.enabled && s.autostart && !s.refused && !s.other && s.profiles.some(function (p) { return p.name === s.profile && p.ready; });
-        if (!can) return s.leftovers ? self.run('sh $D/net.sh down\n') : null;
+        if (!can) return s.leftovers ? self.run('sh -s down < $D/net.sh\n') : null;
         if (Date.now() - self.autoFailedAt < RETRY_MS) return null;
         return self.start(true).then(function () { self.autoFailedAt = 0; }, function (e) { self.autoFailedAt = Date.now(); throw e; });
     });
